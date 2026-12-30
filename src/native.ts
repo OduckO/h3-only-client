@@ -1,4 +1,5 @@
 import { dlopen } from 'node:process'
+import * as tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import { assertRuntime, nativeTarget } from '#internal/runtime'
 
@@ -71,10 +72,15 @@ const load = (): NonNullable<typeof result> => {
     assertRuntime(process.versions)
     const target = nativeTarget()
     const module = { exports: {} as Native }
-    // 上游原生初始化在加载时捕获错误构造器，用于保留 CURLcode。
-    const globals: typeof globalThis & { __libcurlCurlEasyError?: typeof Http3Error } = globalThis
+    // 上游原生初始化在加载时读取 TLS 默认 CA 和错误构造器。
+    const globals: typeof globalThis & {
+      __libcurlCurlEasyError?: typeof Http3Error
+      __libcurlTls?: typeof tls
+    } = globalThis
     const previous = globals.__libcurlCurlEasyError
+    const previousTls = globals.__libcurlTls
     globals.__libcurlCurlEasyError = Http3Error
+    globals.__libcurlTls = tls
     try {
       dlopen(module, fileURLToPath(new URL(`../prebuilds/${target}.node`, import.meta.url)))
     } catch (cause) {
@@ -85,6 +91,8 @@ const load = (): NonNullable<typeof result> => {
     } finally {
       if (previous === undefined) delete globals.__libcurlCurlEasyError
       else globals.__libcurlCurlEasyError = previous
+      if (previousTls === undefined) delete globals.__libcurlTls
+      else globals.__libcurlTls = previousTls
     }
     const binding = module.exports
     if (!(binding.CurlVersionInfo.rawFeatures & FEATURE_HTTP3))

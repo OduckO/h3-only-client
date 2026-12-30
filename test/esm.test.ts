@@ -10,7 +10,10 @@ test('只公开 ESM 入口和类型，安装不执行脚本', async () => {
   assert.deepEqual(manifest.exports, { '.': { types: './dist/index.d.ts', import: './dist/index.js' } })
   assert.deepEqual(Object.keys(api), ['Http3Error', 'createHttp3Client', 'isHttp3Supported'])
   for (const hook of ['preinstall', 'install', 'postinstall']) assert.ok(!(hook in manifest.scripts), hook)
+  const bridges = ['__libcurlCurlEasyError', '__libcurlTls']
+  const before = bridges.map((key) => Object.getOwnPropertyDescriptor(globalThis, key))
   assert.equal(api.isHttp3Supported(), true)
+  assert.deepEqual(bridges.map((key) => Object.getOwnPropertyDescriptor(globalThis, key)), before)
 })
 
 test('源码、声明和 ESM 产物不使用 CommonJS 或 .js 导入说明符', async () => {

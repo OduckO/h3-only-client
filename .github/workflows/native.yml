@@ -44,11 +44,9 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           missing=()
-          for formula in coreutils wget automake libtool cmake gnu-sed m4 groff pkg-config; do
-            if ! brew list --versions "$formula" >/dev/null 2>&1; then
-              missing+=("$formula")
-            fi
-          done
+          command -v gsort >/dev/null || missing+=(coreutils)
+          command -v wget >/dev/null || missing+=(wget)
+          command -v pkg-config >/dev/null || missing+=(pkgconf)
           if ((${#missing[@]})); then
             brew install "${missing[@]}"
           fi
