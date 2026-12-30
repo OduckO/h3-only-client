@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { nativeVersions, releaseCommit, releaseVersion } from '../scripts/source.ts'
+
+test('维护端只接受正式版本，不让版本文本进入 shell 或输出文件', () => {
+  assert.equal(releaseVersion('5.2.0'), '5.2.0')
+  for (const value of ['5.3.0-rc.1', 'v5.2.0', '5.2', '5.2.0\ncommit=bad', '5.2.0;exit', 5, null]) {
+    assert.throws(() => releaseVersion(value))
+  }
+})
+
+test('源码使用正式标签对应的提交，注解标签使用 peeled commit', () => {
+  const tag = 'a'.repeat(40)
+  const commit = 'b'.repeat(40)
+  const refs = `${tag}\trefs/tags/v5.2.0\n${commit}\trefs/tags/v5.2.0^{}\n`
+  assert.equal(releaseCommit(refs, '5.2.0'), commit)
+  assert.equal(releaseCommit(`${commit}\trefs/tags/v5.2.0\n`, '5.2.0'), commit)
+  for (const refs of ['', `${commit}\tHEAD`, `${commit}\trefs/tags/v5.1.0`, 'invalid\trefs/tags/v5.2.0']) {
+    assert.throws(() => releaseCommit(refs, '5.2.0'))
+  }
+})
+
+test('依赖版本取自同一源码快照，缺少版本或预发行版本时停止构建', () => {
+  const workflow = 'env:\n  LATEST_LIBCURL_RELEASE: 8.17.0\n'
+  const script = 'NGHTTP3_RELEASE=${NGHTTP3_RELEASE:-1.12.0}\nNGTCP2_RELEASE=${NGTCP2_RELEASE:-1.17.0}\n'
+  assert.deepEqual(nativeVersions(workflow, script), {
+    libcurl: '8.17.0',
+    nghttp3: '1.12.0',
+    ngtcp2: '1.17.0',
+  })
+  assert.throws(() => nativeVersions('', script))
+  assert.throws(() => nativeVersions(workflow, ''))
+  assert.throws(() => nativeVersions(workflow.replace('8.17.0', '8.18.0-rc1'), script))
+})

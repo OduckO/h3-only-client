@@ -1,0 +1,101 @@
+name: HTTP/3
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22.20.0'
+          package-manager-cache: false
+      - id: source
+        run: node --experimental-strip-types scripts/upstream.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: source
+          path: .cache/source.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  native:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025, target: win32-x64, image: '' }
+          - { runner: macos-15, target: darwin-arm64, image: '' }
+          - { runner: macos-26-intel, target: darwin-x64, image: '' }
+          - { runner: ubuntu-24.04, target: linux-x64-glibc, image: 22.20.0-bookworm }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64-glibc, image: 22.20.0-bookworm }
+          - { runner: ubuntu-24.04, target: linux-x64-musl, image: 22.20.0-alpine3.22 }
+    uses: ./.github/workflows/native.yml
+    with:
+      runner: ${{ matrix.runner }}
+      target: ${{ matrix.target }}
+      image: ${{ matrix.image }}
+      source-commit: ${{ needs.source.outputs.commit }}
+
+  package:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22.20.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: native-*
+          merge-multiple: true
+      - run: npm install --global --ignore-scripts corepack@0.34.5 && corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run format:check && pnpm run lint && pnpm test && pnpm run test:pack
+      - run: mkdir -p .cache/pack && npm pack --pack-destination .cache/pack
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package
+          path: .cache/pack/*.tgz
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  verify:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.20.0', '24.5.0', '26']
+        platform:
+          - { runner: windows-2025, suffix: '' }
+          - { runner: macos-15, suffix: '' }
+          - { runner: macos-26-intel, suffix: '' }
+          - { runner: ubuntu-24.04, suffix: bookworm }
+          - { runner: ubuntu-24.04-arm, suffix: bookworm }
+          - { runner: ubuntu-24.04, suffix: alpine3.22 }
+    uses: ./.github/workflows/verify.yml
+    with:
+      runner: ${{ matrix.platform.runner }}
+      node: ${{ matrix.node }}
+      image: ${{ matrix.platform.suffix && format('{0}-{1}', matrix.node, matrix.platform.suffix) || '' }}

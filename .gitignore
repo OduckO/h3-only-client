@@ -1,0 +1,10 @@
+node_modules/
+dist/
+native/
+prebuilds/
+licenses/
+.cache/
+.test-*/
+.omc/
+*.tgz
+anti-slop/

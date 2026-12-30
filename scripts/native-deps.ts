@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { releaseVersion, type SourceRelease } from './source.ts'
+
+type Run = (command: string, args: string[], cwd?: string) => void
+
+export const buildUnix = async (prefix: string, source: SourceRelease, env: NodeJS.ProcessEnv, run: Run) => {
+  const openssl = releaseVersion(process.versions.openssl)
+  const components = [
+    ['openssl', openssl],
+    ['nghttp3', source.nghttp3],
+    ['ngtcp2', source.ngtcp2],
+  ] as const
+  for (const [name, version] of components) {
+    const destination = join(prefix, 'deps', name)
+    run('bash', [
+      `scripts/ci/build-${name}.sh`,
+      version,
+      destination,
+      ...(name === 'openssl' && env.H3_LIBC === 'musl' ? ['no-async'] : []),
+    ])
+    env[`${name.toUpperCase()}_BUILD_FOLDER`] = join(destination, 'build', version)
+  }
+  env.PKG_CONFIG_PATH = components
+    .map(([name, version]) => join(prefix, 'deps', name, 'build', version, 'lib/pkgconfig'))
+    .join(':')
+
+  const archive = join(prefix, 'downloads', `curl-${source.libcurl}`)
+  await mkdir(archive, { recursive: true })
+  const response = await fetch(
+    `https://github.com/curl/curl/releases/download/curl-${source.libcurl.replaceAll('.', '_')}/curl-${source.libcurl}.tar.xz`,
+    { signal: AbortSignal.timeout(120_000) },
+  )
+  assert.ok(response.ok, `libcurl source: ${response.status}`)
+  const tarball = join(archive, 'source.tar.xz')
+  await writeFile(tarball, Buffer.from(await response.arrayBuffer()), { flag: 'wx' })
+  const directory = join(prefix, 'deps/libcurl/source', source.libcurl)
+  await mkdir(directory, { recursive: true })
+  run('tar', ['-xf', tarball, '-C', directory, '--strip-components=1', '--no-same-owner'])
+  const destination = join(prefix, 'deps/libcurl/build', source.libcurl)
+  run(
+    'bash',
+    [
+      join(directory, 'configure'),
+      `--prefix=${destination}`,
+      '--enable-static',
+      '--disable-shared',
+      '--disable-manual',
+      '--disable-docs',
+      '--disable-ldap',
+      '--disable-ldaps',
+      `--with-openssl=${env.OPENSSL_BUILD_FOLDER}`,
+      `--with-nghttp3=${env.NGHTTP3_BUILD_FOLDER}`,
+      `--with-ngtcp2=${env.NGTCP2_BUILD_FOLDER}`,
+      '--without-nghttp2',
+      '--without-libpsl',
+      '--without-libidn2',
+      '--without-zlib',
+      '--without-brotli',
+      '--without-zstd',
+      '--without-libssh2',
+      '--without-libssh',
+      '--without-gssapi',
+      '--without-libgsasl',
+    ],
+    directory,
+  )
+  run('make', ['-j2'], directory)
+  run('make', ['install'], directory)
+  env.npm_config_curl_config_bin = join(destination, 'bin/curl-config')
+}

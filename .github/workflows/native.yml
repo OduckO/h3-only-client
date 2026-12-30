@@ -1,0 +1,83 @@
+name: Build native HTTP/3
+
+on:
+  workflow_call:
+    inputs:
+      runner: { type: string, required: true }
+      target: { type: string, required: true }
+      source-commit: { type: string, required: true }
+      image: { type: string, default: '' }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: JCMais/node-libcurl
+          ref: ${{ inputs.source-commit }}
+          path: .cache/upstream
+          submodules: true
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: source
+          path: .cache
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: inputs.image == ''
+        with:
+          node-version: '22.20.0'
+          package-manager-cache: false
+      - if: runner.os == 'macOS'
+        run: brew install coreutils wget automake libtool cmake gnu-sed m4 groff pkg-config python@3.11
+      - if: inputs.image == ''
+        name: Compile and test on host runner
+        env:
+          PYTHON: ${{ runner.os == 'macOS' && 'python3.11' || 'python' }}
+          PIP: ${{ runner.os == 'macOS' && 'pip3.11' || 'pip' }}
+        run: |
+          npm install --global --ignore-scripts corepack@0.34.5
+          corepack enable
+          node --experimental-strip-types scripts/native-build.ts
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm test
+      - if: inputs.image != ''
+        name: Compile and test on Debian 12 or Alpine 3.22
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work "node:$IMAGE" sh -ec '
+            if command -v apt-get >/dev/null; then
+              apt-get update
+              apt-get install -y ca-certificates cmake groff python3 python3-pip python3-setuptools \
+                make g++ perl autoconf automake libtool texinfo flex bison pkg-config wget git xz-utils
+            else
+              apk add --no-cache bash ca-certificates cmake groff python3 py3-pip py3-setuptools \
+                make g++ perl linux-headers autoconf automake libtool texinfo flex bison pkgconf \
+                coreutils wget git xz
+            fi
+            npm install --global --ignore-scripts corepack@0.34.5
+            corepack enable
+            export PYTHON=python3 PIP=pip3
+            node --experimental-strip-types scripts/native-build.ts
+            pnpm install --frozen-lockfile --ignore-scripts
+            pnpm test
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-${{ inputs.target }}
+          path: |
+            prebuilds/${{ inputs.target }}.node
+            licenses/${{ inputs.target }}/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,24 @@
+{
+  "name": "h3-only-client",
+  "version": "0.1.0",
+  "description": "HTTP/3-only Node.js client with QUIC connection reuse and streaming transfers",
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@11.29.1",
+  "engines": { "node": "^22.20.0 || ^24.5.0 || ^26.0.0" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "imports": { "#internal/*": "./dist/*.js" },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "docs/protocol.md", "prebuilds/*.node", "licenses", "THIRD_PARTY_NOTICES.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "tsc -p tsconfig.json && node --experimental-strip-types scripts/check-pack.ts",
+    "test": "pnpm run build && tsc -p tsconfig.test.json && node --experimental-strip-types --test \"test/*.test.ts\"",
+    "test:pack": "npm run test:consumer && pnpm run test:consumer",
+    "test:consumer": "node --experimental-strip-types --test test/package/pack.test.ts",
+    "lint": "oxlint src test examples scripts",
+    "format": "oxfmt --write src test examples scripts",
+    "format:check": "oxfmt --check src test examples scripts"
+  },
+  "devDependencies": { "@types/node": "^22.14.0", "oxfmt": "0.85.0", "oxlint": "1.100.0", "quico": "0.7.0", "selfsigned": "5.5.0", "typescript": "^5.9.3" }
+}

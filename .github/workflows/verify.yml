@@ -1,0 +1,73 @@
+name: Verify packaged HTTP/3
+
+on:
+  workflow_call:
+    inputs:
+      runner: { type: string, required: true }
+      node: { type: string, required: true }
+      image: { type: string, default: '' }
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: native-*
+          merge-multiple: true
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: package
+          path: .cache/pack
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: inputs.image == ''
+        with:
+          node-version: ${{ inputs.node }}
+          package-manager-cache: false
+      - if: inputs.image == ''
+        name: Verify the shared package on host runner
+        run: |
+          npm install --global --ignore-scripts corepack@0.34.5
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm test
+          set -- .cache/pack/*.tgz
+          export H3_PACKAGE_TARBALL="$1"
+          pnpm run test:pack
+      - if: inputs.image != ''
+        name: Verify on Debian 12 or Alpine 3.22 without compiler tools
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work "node:$IMAGE" sh -ec '
+            if command -v apt-get >/dev/null; then
+              apt-get update && apt-get install -y ca-certificates libstdc++6
+            else
+              apk add --no-cache libstdc++
+            fi
+            npm install --global --ignore-scripts corepack@0.34.5
+            corepack enable
+            pnpm install --frozen-lockfile --ignore-scripts
+            pnpm test
+            set -- .cache/pack/*.tgz
+            export H3_PACKAGE_TARBALL="$1"
+            pnpm run test:pack
+          '
+      # 保留相同原生件，确认降级 Node 后不会进入不兼容的 dlopen。
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: runner.os == 'Windows' && inputs.node != '26'
+        with:
+          node-version: ${{ inputs.node == '22.20.0' && '22.14.0' || '24.0.0' }}
+          package-manager-cache: false
+      - if: runner.os == 'Windows' && inputs.node != '26'
+        run: node --experimental-strip-types --test test/package/unsupported.ts
