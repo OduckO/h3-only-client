@@ -73,7 +73,9 @@ export const buildUnix = async (prefix: string, source: SourceRelease, env: Node
     ],
     directory,
   )
-  run('make', ['-j2'], directory)
-  run('make', ['install'], directory)
+  // curl configure 会把 -I 转成 -isystem；macOS 编译和安装都保留原始头文件优先级。
+  const makeFlags = process.platform === 'darwin' ? [`CPPFLAGS=${env.CPPFLAGS}`, 'V=1'] : []
+  run('make', ['-j2', ...makeFlags], directory)
+  run('make', ['install', ...makeFlags], directory)
   env.npm_config_curl_config_bin = join(destination, 'bin/curl-config')
 }
