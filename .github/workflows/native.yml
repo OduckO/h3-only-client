@@ -29,7 +29,7 @@ jobs:
           path: .cache/upstream
           submodules: true
           persist-credentials: false
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24 LTS)
         with:
           name: source
           path: .cache
@@ -46,8 +46,8 @@ jobs:
           PYTHON: ${{ runner.os == 'macOS' && 'python3.11' || 'python' }}
           PIP: ${{ runner.os == 'macOS' && 'pip3.11' || 'pip' }}
         run: |
-          npm install --global --ignore-scripts corepack@0.34.5
-          corepack enable
+          npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
+          export PATH="$PWD/.cache/corepack/node_modules/.bin:$PATH"
           node --experimental-strip-types scripts/native-build.ts
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm test
@@ -66,14 +66,14 @@ jobs:
                 make g++ perl linux-headers autoconf automake libtool texinfo flex bison pkgconf \
                 coreutils wget git xz
             fi
-            npm install --global --ignore-scripts corepack@0.34.5
-            corepack enable
+            npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
+            export PATH="$PWD/.cache/corepack/node_modules/.bin:$PATH"
             export PYTHON=python3 PIP=pip3
             node --experimental-strip-types scripts/native-build.ts
             pnpm install --frozen-lockfile --ignore-scripts
             pnpm test
           '
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
         with:
           name: native-${{ inputs.target }}
           path: |

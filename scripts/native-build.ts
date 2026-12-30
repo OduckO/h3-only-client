@@ -67,7 +67,11 @@ if (windows) {
 } else {
   await buildUnix(prefix, source, env, run)
 }
-run(process.execPath, ['node_modules/@mapbox/node-pre-gyp/bin/node-pre-gyp', 'build', '--build-from-source'])
+run(process.execPath, [
+  'node_modules/@mapbox/node-pre-gyp/bin/node-pre-gyp',
+  'rebuild',
+  '--build-from-source',
+])
 const binary = join(upstream, 'lib/binding/node_libcurl.node')
 assert.ok((await stat(binary)).size > 0, '源码构建没有生成原生扩展')
 if (windows) {
