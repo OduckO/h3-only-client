@@ -23,16 +23,18 @@ export const releaseCommit = (refs: string, version: string): string => {
   return commit
 }
 
-export const nativeVersions = (workflow: string, script: string) => {
-  const libcurl = releaseVersion(workflow.match(/^\s*LATEST_LIBCURL_RELEASE:\s*([^\s#]+)\s*$/m)?.[1])
-  // curl/curl#24061：旧版可能在未知长度上传结束时漏发 FIN。
-  const minimum = '8.24.0'
-  return {
-    libcurl: libcurl.localeCompare(minimum, 'en', { numeric: true }) < 0 ? minimum : libcurl,
-    nghttp3: releaseVersion(script.match(/^\s*NGHTTP3_RELEASE=\$\{NGHTTP3_RELEASE:-([^}]+)\}/m)?.[1]),
-    ngtcp2: releaseVersion(script.match(/^\s*NGTCP2_RELEASE=\$\{NGTCP2_RELEASE:-([^}]+)\}/m)?.[1]),
-  }
+const atLeast = (candidate: string | undefined, minimum: string) => {
+  const version = releaseVersion(candidate)
+  return version.localeCompare(minimum, 'en', { numeric: true }) < 0 ? minimum : version
 }
+
+export const nativeVersions = (workflow: string, script: string) => ({
+  // curl/curl#24061：旧版可能在未知长度上传结束时漏发 FIN。
+  libcurl: atLeast(workflow.match(/^\s*LATEST_LIBCURL_RELEASE:\s*([^\s#]+)\s*$/m)?.[1], '8.24.0'),
+  // ngtcp2 1.19 开始导出 curl 所需的 CMake OpenSSL 目标，Unix 构建要求 nghttp3 1.14。
+  ngtcp2: atLeast(script.match(/^\s*NGTCP2_RELEASE=\$\{NGTCP2_RELEASE:-([^}]+)\}/m)?.[1], '1.19.0'),
+  nghttp3: atLeast(script.match(/^\s*NGHTTP3_RELEASE=\$\{NGHTTP3_RELEASE:-([^}]+)\}/m)?.[1], '1.14.0'),
+})
 
 export interface SourceRelease {
   readonly version: string

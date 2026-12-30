@@ -25,11 +25,16 @@ test('libcurl 至少包含 HTTP/3 上传 EOF 修复，保留上游更高版本',
   const script = 'NGHTTP3_RELEASE=${NGHTTP3_RELEASE:-1.12.0}\nNGTCP2_RELEASE=${NGTCP2_RELEASE:-1.17.0}\n'
   assert.deepEqual(nativeVersions(workflow, script), {
     libcurl: '8.24.0',
-    nghttp3: '1.12.0',
-    ngtcp2: '1.17.0',
+    nghttp3: '1.14.0',
+    ngtcp2: '1.19.0',
   })
   assert.equal(nativeVersions(workflow.replace('8.17.0', '8.9.0'), script).libcurl, '8.24.0')
-  assert.equal(nativeVersions(workflow.replace('8.17.0', '8.25.0'), script).libcurl, '8.25.0')
+  const newer = script.replace('1.12.0', '1.15.0').replace('1.17.0', '1.20.0')
+  assert.deepEqual(nativeVersions(workflow.replace('8.17.0', '8.25.0'), newer), {
+    libcurl: '8.25.0',
+    nghttp3: '1.15.0',
+    ngtcp2: '1.20.0',
+  })
   assert.throws(() => nativeVersions('', script))
   assert.throws(() => nativeVersions(workflow, ''))
   assert.throws(() => nativeVersions(workflow.replace('8.17.0', '8.18.0-rc1'), script))
