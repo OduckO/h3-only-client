@@ -51,6 +51,13 @@ if (windows) {
   template.dependencies = [
     { name: 'curl', 'version>=': source.libcurl, 'default-features': false, features: ['http3', 'openssl'] },
   ]
+  // 六个平台使用同一组依赖版本，保留上游按 Node 选择 OpenSSL 的约束。
+  assert.ok(Array.isArray(template.overrides), '上游 vcpkg overrides 配置已改变')
+  template.overrides.push(
+    { name: 'curl', version: source.libcurl },
+    { name: 'nghttp3', version: source.nghttp3 },
+    { name: 'ngtcp2', version: source.ngtcp2 },
+  )
   await writeFile(path, JSON.stringify(template, null, 2))
   // vcpkg 与 addon 都用 /MT，避免安装者再补 MSVCP/VCRUNTIME DLL。
   for (const [file, before, after] of [

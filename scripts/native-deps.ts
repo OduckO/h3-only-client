@@ -25,6 +25,13 @@ export const buildUnix = async (prefix: string, source: SourceRelease, env: Node
   env.PKG_CONFIG_PATH = components
     .map(([name, version]) => join(prefix, 'deps', name, 'build', version, 'lib/pkgconfig'))
     .join(':')
+  // -I 优先于 runner 的 CPATH，避免混入 Homebrew 的 OpenSSL 头文件。
+  env.CPPFLAGS = [
+    ...components.map(([name, version]) => `-I${join(prefix, 'deps', name, 'build', version, 'include')}`),
+    env.CPPFLAGS ?? '',
+  ]
+    .join(' ')
+    .trim()
 
   const archive = join(prefix, 'downloads', `curl-${source.libcurl}`)
   await mkdir(archive, { recursive: true })
