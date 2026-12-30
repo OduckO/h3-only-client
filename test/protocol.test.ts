@@ -38,6 +38,8 @@ test('HTTP/3、TLS 与地址覆盖', { timeout: 20_000 }, async t => {
       headers: { Priority: '  u=5, i\t', 'X-Empty': '  ' },
     })
     assert.deepEqual([method, path, priority, empty], ['TestMethod', '/a%2Fb?q=1%202', 'u=5, i', ''])
+    assert.equal((await meta({ url: 'https://h3.test/meta?#local' })).path, '/meta?')
+    assert.equal((await meta({ url: 'https://h3.test/meta#local?' })).path, '/meta')
   })
 
   await t.test('拒绝不合法的方法、URL、目标地址和字段', async () => {

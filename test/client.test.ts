@@ -31,6 +31,37 @@ test('连接池和请求生命周期', { timeout: 20_000 }, async t => {
     assert.equal((await meta()).negotiated, 1)
   })
 
+  await t.test('共用信号取消后不再交付其他流已排队的响应', async () => {
+    const controller = new AbortController()
+    let delivered = 0
+    const options = open('/pair', {
+      signal: controller.signal,
+      onData: () => {
+        delivered++
+        controller.abort()
+      },
+    })
+    const requests = [client.request(options), client.request(options)]
+    await Promise.all(requests.map(request => assert.rejects(request, { name: 'AbortError' })))
+    assert.equal(delivered, 1)
+  })
+
+  await t.test('末块同步消费阻塞定时器时仍执行总时限', async () => {
+    const timeoutMs = 100
+    let consumed = false
+    const request = client.request(
+      open('/tiny', {
+        timeoutMs,
+        onData: () => {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, timeoutMs + 10)
+          consumed = true
+        },
+      }),
+    )
+    await assert.rejects(request, { name: 'TimeoutError' })
+    assert.ok(consumed)
+  })
+
   await t.test('取消指定流；同连接的在途请求和后续复用不受影响', async () => {
     const previous = await meta()
     const entered = Promise.withResolvers<number>()

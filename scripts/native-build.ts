@@ -102,6 +102,16 @@ const notices = join(root, 'licenses', target)
 await mkdir(join(notices, 'node-libcurl'), { recursive: true })
 await copyFile(join(upstream, 'LICENSE'), join(notices, 'node-libcurl/LICENSE'))
 await copyFile(join(root, '.cache/source.json'), join(notices, 'source.json'))
+const modules = join(upstream, 'node_modules')
+await copyFile(join(modules, 'node-addon-api/LICENSE.md'), join(notices, 'node-addon-api.LICENSE.md'))
+if (windows) {
+  await copyFile(join(modules, 'node-gyp/LICENSE'), join(notices, 'node-gyp.LICENSE'))
+  // vcpkg 只安装 nghttp3 自身的 copyright，sfparse 的原文留在构建树中。
+  const sources = join(upstream, 'vcpkg/buildtrees/nghttp3/src')
+  const folder = (await readdir(sources)).find(name => name.startsWith(`v${source.nghttp3}-`))
+  assert.ok(folder, '未找到本次构建的 nghttp3 源码')
+  await copyFile(join(sources, folder, 'lib/sfparse/COPYING'), join(notices, 'sfparse.COPYING'))
+}
 const dependencies = windows ? join(prefix, 'vcpkg', 'x64-windows-static/share') : join(prefix, 'deps')
 let copied = 0
 for (const entry of await readdir(dependencies, { recursive: true, withFileTypes: true })) {

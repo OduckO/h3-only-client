@@ -46,10 +46,9 @@ export const createHttp3Client = ({
       attached = false
     }
     const { promise: interrupted, reject: fail } = Promise.withResolvers<never>()
-    const timer = setTimeout(
-      () => fail(new DOMException(`HTTP/3 request timed out after ${timeout} ms`, 'TimeoutError')),
-      timeout,
-    )
+    const deadline = performance.now() + timeout
+    const timedOut = () => new DOMException(`HTTP/3 request timed out after ${timeout} ms`, 'TimeoutError')
+    const timer = setTimeout(() => fail(timedOut()), timeout)
     try {
       configureRequest(easy, options, trust)
       const response = new ResponseHeaders()
@@ -64,7 +63,7 @@ export const createHttp3Client = ({
           }
         }),
       )
-      using io = configureTransfer(easy, options, fail, () => attached)
+      using io = configureTransfer(easy, options, fail, signal, () => attached)
       signal.throwIfAborted()
       using _listener = addAbortListener(signal, () => fail(signal.reason))
       const performing = pool.perform(easy)
@@ -78,6 +77,8 @@ export const createHttp3Client = ({
       check(status.code)
       if (version.data !== HTTP3) throw new Error('Expected HTTP/3')
       const body = await Promise.race([interrupted, io.result()])
+      // 同步 onData 可能阻塞事件循环，定时器还没机会触发。
+      if (performance.now() >= deadline) throw timedOut()
       return { status: status.data, headers: response.headers, body, httpVersion: '3' }
     } finally {
       clearTimeout(timer)

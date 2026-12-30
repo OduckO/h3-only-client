@@ -13,6 +13,7 @@ const FEATURE_HTTP3 = 1 << 25
 
 interface EasyOptions {
   URL: string
+  REQUEST_TARGET: string
   HTTP_VERSION: number
   PROXY: string
   PIPEWAIT: boolean

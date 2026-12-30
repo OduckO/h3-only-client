@@ -20,7 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Third-party notice: node-libcurl (downloaded separately during installation)
+Third-party notice: node-libcurl (bundled in the prebuilt native modules)
 
 MIT License
 

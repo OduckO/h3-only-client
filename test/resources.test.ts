@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { getEventListeners } from 'node:events'
+import { Readable } from 'node:stream'
+import { ReadableStream } from 'node:stream/web'
 import { test } from 'node:test'
 import { setup } from './fixture.ts'
 import { download } from './loopback.ts'
@@ -24,6 +26,35 @@ test('按实际字节限制响应缓冲，超限可复用客户端，流式下�
   for (const invalid of [-1, 0.5, NaN, Infinity]) {
     await assert.rejects(client.request(open('/tiny', { maxBufferedBytes: invalid })), RangeError)
   }
+})
+
+test('取消等待数据的 Node 上传流时销毁输入流', async t => {
+  const { client, open } = await setup(t)
+  const controller = new AbortController()
+  const body = new Readable({ read: () => queueMicrotask(() => controller.abort()) })
+  t.after(() => {
+    body.destroy()
+  })
+  const request = client.request(open('/echo', { body, signal: controller.signal }))
+  await assert.rejects(request, { name: 'AbortError' })
+  assert.ok(body.destroyed)
+})
+
+test('关闭客户端时取消 Web 上传流并释放读取锁', async t => {
+  const { client, open } = await setup(t)
+  let cancelled = 0
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull: () => client.close(),
+      cancel: () => {
+        cancelled++
+      },
+    },
+    { highWaterMark: 0 },
+  )
+  await assert.rejects(client.request(open('/echo', { body })), { name: 'AbortError' })
+  assert.equal(body.locked, false)
+  assert.equal(cancelled, 1)
 })
 
 test('反复结束请求后移除监听器，取消等待中的上传只归还一次迭代器', async t => {

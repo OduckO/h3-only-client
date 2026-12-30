@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { ReadableStream } from 'node:stream/web'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { setup } from './fixture.ts'
@@ -17,6 +18,19 @@ test('二进制传输和背压', { timeout: 20_000 }, async t => {
       assert.equal(response.headers.get('x-repeat'), 'one,two')
       assert.deepEqual(response.body, Buffer.from(body))
     }
+  })
+
+  await t.test('Web 上传流正常结束时读完全部数据并释放读取锁', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start: controller => {
+        controller.enqueue(Uint8Array.of(0, 255))
+        controller.enqueue(Uint8Array.of(42))
+        controller.close()
+      },
+    })
+    const response = await client.request(open('/echo', { body }))
+    assert.deepEqual(response.body, Buffer.from([0, 255, 42]))
+    assert.equal(body.locked, false)
   })
 
   await t.test('异步上传不把空块当 EOF，也不并行拉取', async () => {

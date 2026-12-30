@@ -41,7 +41,10 @@ export const configureRequest = (easy: Easy, options: Http3Request, trust: Buffe
     check(easy.setOpt('CONNECT_TO', [`${url.hostname}:${originPort}:${target}:${port}`]))
   }
 
+  url.hash = ''
   check(easy.setOpt('URL', url.href))
+  // URL.search 无法区分空查询与没有查询；libcurl 默认会省略末尾的问号。
+  if (!url.search && url.href.endsWith('?')) check(easy.setOpt('REQUEST_TARGET', `${url.pathname}?`))
   check(easy.setOpt('HTTP_VERSION', HTTP3_ONLY))
   check(easy.setOpt('PROXY', ''))
   check(easy.setOpt('PIPEWAIT', true))

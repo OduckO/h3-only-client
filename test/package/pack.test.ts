@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { checkPack } from '../../scripts/check-pack.ts'
 import { startLoopback } from '../loopback.ts'
 
 const run = promisify(execFile)
@@ -15,14 +16,28 @@ test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTT
   assert.ok(cli, '请用 pnpm run test:pack 启动')
   const temp = await mkdtemp(join(root, '.test-pack-'))
   t.after(() => rm(temp, { recursive: true, force: true }))
-  const { stdout } = await run(process.execPath, [cli, 'pack', '--json', '--pack-destination', temp], {
-    cwd: root,
-  })
-  const metadata = JSON.parse(stdout)
-  const pnpm = !Array.isArray(metadata)
-  const pack = pnpm ? metadata : metadata[0]
-  t.diagnostic(pnpm ? 'pnpm pack + pnpm add' : 'npm pack + npm install')
-  const paths = pack.files.map(({ path }: { path: string }) => path)
+  const pnpm = basename(cli).startsWith('pnpm')
+  const supplied = process.env.H3_PACKAGE_TARBALL
+  let tarball: string
+  if (supplied) {
+    tarball = resolve(root, supplied)
+  } else {
+    await run(process.execPath, [cli, 'pack', '--pack-destination', temp], { cwd: root })
+    const [archive, extra] = (await readdir(temp)).filter(file => file.endsWith('.tgz'))
+    assert.ok(archive && !extra, '应只生成一个 tgz')
+    tarball = join(temp, archive)
+  }
+  t.diagnostic(
+    `${supplied ? 'CI archive' : pnpm ? 'pnpm pack' : 'npm pack'} + ${pnpm ? 'pnpm add' : 'npm install'}`,
+  )
+  const { stdout } = await run('tar', ['-tzf', relative(root, tarball)], { cwd: root })
+  const paths = stdout
+    .trimEnd()
+    .split(/\r?\n/)
+    .map(path => {
+      assert.ok(path.startsWith('package/'), path)
+      return path.slice('package/'.length)
+    })
   const binaries = [
     'darwin-arm64',
     'darwin-x64',
@@ -48,8 +63,6 @@ test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTT
   ]) {
     assert.ok(paths.includes(path), path)
   }
-  const supplied = process.env.H3_PACKAGE_TARBALL
-  const tarball = supplied ? resolve(root, supplied) : resolve(temp, pack.filename)
   t.diagnostic(`${tarball}: ${(await stat(tarball)).size} bytes, ${paths.length} files`)
 
   const cwd = join(temp, 'consumer')
@@ -61,7 +74,7 @@ test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTT
     : ['install', tarball, '--cache', join(temp, 'cache'), '--no-audit', '--no-fund']
   await run(process.execPath, [cli, ...args, '--offline', '--ignore-scripts'], { cwd })
   const installed = await realpath(join(cwd, 'node_modules', 'h3-only-client'))
-  for (const file of binaries) assert.ok((await stat(join(installed, file))).size > 0, file)
+  await checkPack(installed)
   const entry = 'consumer.ts'
   await copyFile(new URL(entry, import.meta.url), join(cwd, entry))
   const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
