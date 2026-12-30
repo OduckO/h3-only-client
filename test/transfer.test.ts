@@ -33,6 +33,21 @@ test('二进制传输和背压', { timeout: 20_000 }, async t => {
     assert.equal(body.locked, false)
   })
 
+  await t.test('上传数据已被确认后，单独到达的 EOF 仍能结束请求', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start: controller => controller.enqueue(Uint8Array.of(42)),
+      pull: async controller => {
+        // 让最后一块的 QUIC ACK 先到，发送 FIN 不能依赖下一次入站事件。
+        await delay(100)
+        controller.close()
+      },
+    })
+    const response = await client.request(open('/echo', { body }))
+    assert.equal(response.status, 201)
+    assert.deepEqual(response.body, Buffer.from([42]))
+    assert.equal(body.locked, false)
+  })
+
   await t.test('异步上传不把空块当 EOF，也不并行拉取', async () => {
     const block = Buffer.alloc(65_537, 253)
     const parts = [Buffer.alloc(0), block, Buffer.alloc(0), Buffer.from([0, 32])]

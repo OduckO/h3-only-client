@@ -5,7 +5,7 @@ Node.js 的纯 ESM HTTP/3 客户端，附 TypeScript 声明。适合必须使用
 > [!IMPORTANT]
 > 服务端必须支持 HTTP/3，网络必须允许 UDP。客户端只接受 `https:`，不使用代理，不回落到 HTTP/2 或 HTTP/1.1，不自动跟随重定向。
 
-**为什么不接受 `http://` 或代理？** HTTP/3 仍使用 HTTP 方法和状态码，但没有明文传输模式。[RFC 9114 §3.1.2](https://www.rfc-editor.org/rfc/rfc9114#section-3.1.2) 不允许通过 HTTP/3 直接访问 `http://` 源站。本包不发现替代服务。普通 HTTP `CONNECT` 建立 TCP 隧道，无法直接承载 QUIC 的 UDP 数据报。[CONNECT-UDP](https://www.rfc-editor.org/rfc/rfc9298) 是一种代理方案，但[当前 curl 后端](https://github.com/curl/curl/blob/curl-8_17_0/docs/cmdline-opts/http3.md)不支持通过代理发送 HTTP/3 请求。
+**为什么不接受 `http://` 或代理？** HTTP/3 仍使用 HTTP 方法和状态码，但没有明文传输模式。[RFC 9114 §3.1.2](https://www.rfc-editor.org/rfc/rfc9114#section-3.1.2) 不允许通过 HTTP/3 直接访问 `http://` 源站。本包不发现替代服务。普通 HTTP `CONNECT` 建立 TCP 隧道，无法直接承载 QUIC 的 UDP 数据报。[CONNECT-UDP](https://www.rfc-editor.org/rfc/rfc9298) 能通过代理转发 UDP，但本包只支持直连。
 
 ## 安装
 
@@ -16,7 +16,7 @@ npm install ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
 pnpm add ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
 ```
 
-首次取得归档仍可能需要联网；拿到完整 `.tgz` 后可用空缓存离线安装。无需安装系统 curl、C++ 工具链、Python、Rust 或 node-gyp。当前参考归档约 **25.6 MB**。生成方式见[开发与验收](#开发与验收)。
+首次取得归档仍可能需要联网；拿到完整 `.tgz` 后可用空缓存离线安装。无需安装系统 curl、C++ 工具链、Python、Rust 或 node-gyp。生成方式见[开发与验收](#开发与验收)。
 
 **运行时**：Node.js `^22.20.0`、`^24.5.0` 或 `^26.0.0`，使用带 OpenSSL 3.5 或更新 3.x 的官方发行版。同一平台使用一份 Node-API 扩展，不按 Node ABI 下载。较早的 22.x、24.x 缺少必需的 OpenSSL 符号，会在原生加载前拒绝。缺少目标文件或系统运行库时，`createHttp3Client()` 保留具体加载原因；`isHttp3Supported()` 返回 `false`。
 
@@ -29,9 +29,7 @@ pnpm add ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
 | Linux glibc | x64、arm64，使用 Debian 12 构建 |
 | Linux musl | x64，使用 Alpine 3.22 构建 |
 
-Windows x64 已用同一官方参考原生件在本地实测 Node 22.20、24.5、24.22、26.15，以及 npm/pnpm 的空缓存离线安装。参考件仅用于验证封装，不用于发布，运行时仍需额外的 MSVCP/VCRUNTIME DLL。Windows CI 配置改用静态 C++ 运行库并检查导入表，尚待实编译验证；macOS 和 Linux 的新 CI 制品也尚待实编译和远端实测。
-
-**Debian 12** 可以自行安装上述新版 Node，不受发行版自带 Node 版本限制。运行需满足原生件的 glibc、libstdc++ 和 CPU 架构要求。CI 的构建和验收配置使用 bookworm 的 amd64/arm64 容器，目标为 glibc 2.36、GCC 12；最终最低要求仍需检查生成的 ELF。当前上游 arm64 官方参考件要求 glibc 2.38，Debian 12 默认的 glibc 2.36 不满足要求。
+Windows x64 静态链接 C++ 运行库，CI 检查 DLL 导入表。**Debian 12** 的 x64 和 arm64 版本都可以自行安装上述新版 Node。CI 在 bookworm 上构建，在 bookworm-slim 中验证安装和运行。
 
 ## 发起请求
 
@@ -126,7 +124,7 @@ HTTP 4xx/5xx 仍返回响应。原生传输错误可通过 `Http3Error.code` 识
 
 ## 开发与验收
 
-源码仓库使用 **pnpm 11.29.1**。CI 在 push、PR、手动触发和每天 UTC 03:00 检查上游正式版；每次只解析一次标签提交，六个平台使用同一源码快照。在隔离 runner 编译，收集原生件和第三方许可，再生成一个完整 `.tgz`。随后六个平台各验证 Node 22.20、24.5、26，消费同一个归档。不会自动提交、发布 npm 或创建 Release。
+源码仓库使用 **pnpm 11.29.1**。CI 在 push、PR、手动触发和每天 UTC 03:00 检查上游正式版；每次只解析一次标签提交，六个平台使用同一源码快照。libcurl 采用上游指定的版本，最低为 8.24.0，以包含 [HTTP/3 上传结束修复](https://github.com/curl/curl/pull/24061)。在隔离 runner 编译，收集原生件和第三方许可，再生成一个完整 `.tgz`。随后六个平台各验证 Node 22.20、24.5、26，消费同一个归档。不会自动提交、发布 npm 或创建 Release。
 
 本地开发先取同次 CI 的全部 `native-*` 制品，解压到仓库根目录，保留 `prebuilds/` 和 `licenses/` 布局。源码构建需要的编译工具仅属于开发/CI，不属于安装者的要求。
 

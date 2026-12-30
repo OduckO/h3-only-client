@@ -20,14 +20,16 @@ test('源码使用正式标签对应的提交，注解标签使用 peeled commit
   }
 })
 
-test('依赖版本取自同一源码快照，缺少版本或预发行版本时停止构建', () => {
+test('libcurl 至少包含 HTTP/3 上传 EOF 修复，保留上游更高版本', () => {
   const workflow = 'env:\n  LATEST_LIBCURL_RELEASE: 8.17.0\n'
   const script = 'NGHTTP3_RELEASE=${NGHTTP3_RELEASE:-1.12.0}\nNGTCP2_RELEASE=${NGTCP2_RELEASE:-1.17.0}\n'
   assert.deepEqual(nativeVersions(workflow, script), {
-    libcurl: '8.17.0',
+    libcurl: '8.24.0',
     nghttp3: '1.12.0',
     ngtcp2: '1.17.0',
   })
+  assert.equal(nativeVersions(workflow.replace('8.17.0', '8.9.0'), script).libcurl, '8.24.0')
+  assert.equal(nativeVersions(workflow.replace('8.17.0', '8.25.0'), script).libcurl, '8.25.0')
   assert.throws(() => nativeVersions('', script))
   assert.throws(() => nativeVersions(workflow, ''))
   assert.throws(() => nativeVersions(workflow.replace('8.17.0', '8.18.0-rc1'), script))

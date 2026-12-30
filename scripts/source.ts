@@ -23,11 +23,16 @@ export const releaseCommit = (refs: string, version: string): string => {
   return commit
 }
 
-export const nativeVersions = (workflow: string, script: string) => ({
-  libcurl: releaseVersion(workflow.match(/^\s*LATEST_LIBCURL_RELEASE:\s*([^\s#]+)\s*$/m)?.[1]),
-  nghttp3: releaseVersion(script.match(/^\s*NGHTTP3_RELEASE=\$\{NGHTTP3_RELEASE:-([^}]+)\}/m)?.[1]),
-  ngtcp2: releaseVersion(script.match(/^\s*NGTCP2_RELEASE=\$\{NGTCP2_RELEASE:-([^}]+)\}/m)?.[1]),
-})
+export const nativeVersions = (workflow: string, script: string) => {
+  const libcurl = releaseVersion(workflow.match(/^\s*LATEST_LIBCURL_RELEASE:\s*([^\s#]+)\s*$/m)?.[1])
+  // curl/curl#24061：旧版可能在未知长度上传结束时漏发 FIN。
+  const minimum = '8.24.0'
+  return {
+    libcurl: libcurl.localeCompare(minimum, 'en', { numeric: true }) < 0 ? minimum : libcurl,
+    nghttp3: releaseVersion(script.match(/^\s*NGHTTP3_RELEASE=\$\{NGHTTP3_RELEASE:-([^}]+)\}/m)?.[1]),
+    ngtcp2: releaseVersion(script.match(/^\s*NGTCP2_RELEASE=\$\{NGTCP2_RELEASE:-([^}]+)\}/m)?.[1]),
+  }
+}
 
 export interface SourceRelease {
   readonly version: string
