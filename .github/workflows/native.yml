@@ -39,12 +39,24 @@ jobs:
           node-version: '22.20.0'
           package-manager-cache: false
       - if: runner.os == 'macOS'
-        run: brew install coreutils wget automake libtool cmake gnu-sed m4 groff pkg-config python@3.11
+        name: Install missing build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          missing=()
+          for formula in coreutils wget automake libtool cmake gnu-sed m4 groff pkg-config; do
+            if ! brew list --versions "$formula" >/dev/null 2>&1; then
+              missing+=("$formula")
+            fi
+          done
+          if ((${#missing[@]})); then
+            brew install "${missing[@]}"
+          fi
       - if: inputs.image == ''
         name: Compile and test on host runner
         env:
-          PYTHON: ${{ runner.os == 'macOS' && 'python3.11' || 'python' }}
-          PIP: ${{ runner.os == 'macOS' && 'pip3.11' || 'pip' }}
+          PYTHON: ${{ runner.os == 'macOS' && 'python3' || 'python' }}
+          PIP: ${{ runner.os == 'macOS' && 'pip3' || 'pip' }}
         run: |
           npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
           export PATH="$PWD/.cache/corepack/node_modules/.bin:$PATH"
@@ -73,6 +85,28 @@ jobs:
             pnpm install --frozen-lockfile --ignore-scripts
             pnpm test
           '
+      - if: failure() && inputs.target == 'linux-x64-musl'
+        name: Collect musl native stack
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          docker run --rm --cap-add=SYS_PTRACE -v "$PWD:/work" -w /work "node:$IMAGE" sh -ec '
+            apk add --no-cache gdb libstdc++
+            gdb --batch --return-child-result \
+              -ex "set pagination off" -ex run -ex "thread apply all bt 20" \
+              -ex "info sharedlibrary" \
+              --args node --experimental-strip-types test/client.test.ts
+          ' 2>&1 | tee .cache/musl-crash.log
+      - if: failure() && inputs.target == 'linux-x64-musl'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
+        with:
+          name: diagnostics-linux-x64-musl
+          path: |
+            .cache/musl-crash.log
+            prebuilds/linux-x64-musl.node
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
         with:
           name: native-${{ inputs.target }}
