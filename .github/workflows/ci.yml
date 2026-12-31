@@ -104,8 +104,6 @@ jobs:
         node: ['22.20.0', '24.5.0', '26']
         platform:
           - { runner: windows-2025, suffix: '' }
-          - { runner: macos-15, suffix: '' }
-          - { runner: macos-26-intel, suffix: '' }
           - { runner: ubuntu-24.04, suffix: bookworm-slim }
           - { runner: ubuntu-24.04-arm, suffix: bookworm-slim }
           - { runner: ubuntu-24.04, suffix: alpine3.22 }
@@ -114,3 +112,15 @@ jobs:
       runner: ${{ matrix.platform.runner }}
       node: ${{ matrix.node }}
       image: ${{ matrix.platform.suffix && format('{0}-{1}', matrix.node, matrix.platform.suffix) || '' }}
+
+  # 同一架构只排队一次，三个 Node 版本分别安装并验收同一归档。
+  verify-macos:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26-intel]
+    uses: ./.github/workflows/verify.yml
+    with:
+      runner: ${{ matrix.runner }}
+      node: '22.20.0'

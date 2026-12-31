@@ -27,25 +27,28 @@ jobs:
         with:
           name: package
           path: .cache/pack
-      - name: Use the packaged binaries for the loopback suite
+      - id: archive
+        name: Use the packaged binaries for the loopback suite
         run: |
           set -- .cache/pack/*.tgz
           test "$#" -eq 1
           mv "$1" .cache/package.tgz
           tar -xzf .cache/package.tgz --strip-components=1 package/prebuilds
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Verify Node ${{ inputs.node }}
         if: inputs.image == ''
+        uses: ./.github/actions/verify-host
         with:
-          node-version: ${{ inputs.node }}
-          package-manager-cache: false
-      - if: inputs.image == ''
-        name: Verify the shared package on host runner
-        run: |
-          npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
-          export PATH="$PWD/.cache/corepack/node_modules/.bin:$PATH"
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm test
-          pnpm run test:pack
+          node: ${{ inputs.node }}
+      - name: Verify Node 24.5.0
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.archive.outcome == 'success' }}
+        uses: ./.github/actions/verify-host
+        with:
+          node: '24.5.0'
+      - name: Verify Node 26
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.archive.outcome == 'success' }}
+        uses: ./.github/actions/verify-host
+        with:
+          node: '26'
       - if: inputs.image != ''
         name: Verify on Debian 12 or Alpine 3.22 without compiler tools
         env:

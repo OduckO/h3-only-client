@@ -1,0 +1,25 @@
+name: Verify packaged HTTP/3 on host
+description: Run the loopback suite and install the shared archive with npm and pnpm
+inputs:
+  node:
+    description: Node.js version to test
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: ${{ inputs.node }}
+        package-manager-cache: false
+    - shell: bash
+      env:
+        EXPECTED_NODE: ${{ inputs.node }}
+      run: |
+        version=$(node --version)
+        printf 'Node %s\n' "$version"
+        [[ "$version" == "v$EXPECTED_NODE" || "$version" == "v$EXPECTED_NODE."* ]]
+        npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
+        export PATH="$PWD/.cache/corepack/node_modules/.bin:$PATH"
+        pnpm install --frozen-lockfile --ignore-scripts
+        pnpm test
+        pnpm run test:pack
