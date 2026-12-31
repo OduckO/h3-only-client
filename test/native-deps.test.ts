@@ -20,7 +20,11 @@ for (const platform of ['darwin', 'linux'] as const) {
       nghttp3: '1.12.0',
       ngtcp2: '1.17.0',
     }
-    const env: NodeJS.ProcessEnv = { CPATH: '/usr/local/include', CPPFLAGS: '-DH3_BUILD_FLAG=1' }
+    const env: NodeJS.ProcessEnv = {
+      CPATH: '/usr/local/include',
+      CPPFLAGS: '-DH3_BUILD_FLAG=1',
+      H3_LIBC: platform === 'linux' ? 'musl' : 'glibc',
+    }
     const includes = (
       [
         ['openssl', process.versions.openssl],
@@ -30,8 +34,13 @@ for (const platform of ['darwin', 'linux'] as const) {
     ).map(([name, version]) => `-I${join(prefix, 'deps', name, 'build', version, 'include')}`)
     const cppflags = `${includes.join(' ')} -DH3_BUILD_FLAG=1`
     const makeCommands: string[][] = []
+    let opensslFlags: string[] | undefined
     let configured = false
     await buildUnix(prefix, source, env, (command, args) => {
+      if (args[0] === 'scripts/ci/build-openssl.sh') {
+        assert.equal(env.MAKEFLAGS, '-j2')
+        opensslFlags = args.slice(3)
+      }
       if (command === 'bash' && args[0]?.endsWith('configure')) {
         configured = true
         assert.equal(env.CPPFLAGS, cppflags)
@@ -39,6 +48,7 @@ for (const platform of ['darwin', 'linux'] as const) {
       }
       if (command === 'make') makeCommands.push(args)
     })
+    assert.deepEqual(opensslFlags, platform === 'linux' ? ['no-tests', 'no-async'] : ['no-tests'])
     assert.equal(configured, true)
     const overrides = platform === 'darwin' ? [`CPPFLAGS=${cppflags}`, 'V=1'] : []
     assert.deepEqual(makeCommands, [

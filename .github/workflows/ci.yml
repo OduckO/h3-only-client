@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: http3-${{ github.event_name }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   source:
     runs-on: ubuntu-24.04
@@ -24,6 +28,15 @@ jobs:
         with:
           node-version: '22.20.0'
           package-manager-cache: false
+      - name: Check formatting, lint and types before native builds
+        run: |
+          npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
+          export PATH="$PWD/.cache/corepack/node_modules/.bin:$PATH"
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm run format:check
+          pnpm run lint
+          pnpm run build
+          pnpm exec tsc -p tsconfig.test.json
       - id: source
         run: node --experimental-strip-types scripts/upstream.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
@@ -73,7 +86,7 @@ jobs:
           npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
           printf '%s\n' "$PWD/.cache/corepack/node_modules/.bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm run format:check && pnpm run lint && pnpm test && pnpm run test:pack
+      - run: pnpm test && pnpm run test:pack
       - run: mkdir -p .cache/pack && npm pack --pack-destination .cache/pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
         with:

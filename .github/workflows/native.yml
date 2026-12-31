@@ -27,7 +27,7 @@ jobs:
           repository: JCMais/node-libcurl
           ref: ${{ inputs.source-commit }}
           path: .cache/upstream
-          submodules: true
+          submodules: ${{ runner.os == 'Windows' }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24 LTS)
         with:
@@ -44,7 +44,16 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           missing=()
-          command -v gsort >/dev/null || missing+=(coreutils)
+          # 上游只用 gsort -CV 比较 OpenSSL 版本，系统 sort 支持时无需编译 coreutils。
+          if ! command -v gsort >/dev/null; then
+            if printf '3.9.0\n3.10.0\n' | /usr/bin/sort -CV; then
+              mkdir -p .cache/bin
+              ln -s /usr/bin/sort .cache/bin/gsort
+              printf '%s\n' "$PWD/.cache/bin" >> "$GITHUB_PATH"
+            else
+              missing+=(coreutils)
+            fi
+          fi
           command -v wget >/dev/null || missing+=(wget)
           command -v pkg-config >/dev/null || missing+=(pkgconf)
           if ((${#missing[@]})); then

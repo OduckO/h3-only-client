@@ -6,6 +6,7 @@ import { releaseVersion, type SourceRelease } from './source.ts'
 type Run = (command: string, args: string[], cwd?: string) => void
 
 export const buildUnix = async (prefix: string, source: SourceRelease, env: NodeJS.ProcessEnv, run: Run) => {
+  env.MAKEFLAGS ??= '-j2'
   const openssl = releaseVersion(process.versions.openssl)
   const components = [
     ['openssl', openssl],
@@ -14,12 +15,9 @@ export const buildUnix = async (prefix: string, source: SourceRelease, env: Node
   ] as const
   for (const [name, version] of components) {
     const destination = join(prefix, 'deps', name)
-    run('bash', [
-      `scripts/ci/build-${name}.sh`,
-      version,
-      destination,
-      ...(name === 'openssl' && env.H3_LIBC === 'musl' ? ['no-async'] : []),
-    ])
+    const flags = name === 'openssl' ? ['no-tests'] : []
+    if (name === 'openssl' && env.H3_LIBC === 'musl') flags.push('no-async')
+    run('bash', [`scripts/ci/build-${name}.sh`, version, destination, ...flags])
     env[`${name.toUpperCase()}_BUILD_FOLDER`] = join(destination, 'build', version)
   }
   env.PKG_CONFIG_PATH = components
