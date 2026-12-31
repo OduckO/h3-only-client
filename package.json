@@ -1,6 +1,6 @@
 {
   "name": "h3-only-client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "HTTP/3-only Node.js client with QUIC connection reuse and streaming transfers",
   "type": "module",
   "license": "MIT",

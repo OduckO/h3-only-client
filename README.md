@@ -9,20 +9,20 @@ Node.js 的纯 ESM HTTP/3 客户端，附 TypeScript 声明。适合必须使用
 
 ## 安装
 
-**按平台安装**：发布到 npm 后，运行 `npm install h3-only-client` 或 `pnpm add h3-only-client`。主包通过 `optionalDependencies` 引用同版本的平台包，按系统、CPU 和 Linux libc 选择。不要禁用可选依赖。旧版包管理器可能同时下载两种 libc 的包。
-
-**离线安装**：使用 CI 的 `package` 制品中的完整 `.tgz`。它包含本次构建所有平台的原生扩展，空缓存也能安装。`npm-packages` 制品里的同名主包不能单独离线使用。
+**离线安装**：从 GitHub Release 下载 [h3-only-client-0.2.0.tgz](https://github.com/OduckO/h3-only-client/releases/download/v0.2.0/h3-only-client-0.2.0.tgz)。完整包包含下表所有平台的原生扩展，空缓存也能安装。下载后，在项目目录中任选一条命令：
 
 ```sh
-npm install ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
-pnpm add ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
+npm install ./h3-only-client-0.2.0.tgz --offline --ignore-scripts
+pnpm add ./h3-only-client-0.2.0.tgz --offline --ignore-scripts
 ```
+
+**按平台安装**：发布到 npm 后，运行 `npm install h3-only-client` 或 `pnpm add h3-only-client`。主包通过 `optionalDependencies` 引用同版本的平台包，按系统、CPU 和 Linux libc 选择。不要禁用可选依赖。旧版包管理器可能同时下载两种 libc 的包。CI 的 `npm-packages` 制品里的同名主包不能单独离线使用。
 
 两种方式都不运行安装脚本，不从 GitHub 二次下载，也不回退到本地编译。无需系统 curl、C++ 工具链、Python、Rust 或 node-gyp。生成方式见[开发与验收](#开发与验收)。
 
 **运行时**：Node.js `^22.20.0`、`^24.5.0` 或 `^26.0.0`，使用带 OpenSSL 3.5 或更新 3.x 的官方发行版。同一平台使用一份 Node-API 扩展，不按 Node ABI 下载。较早的 22.x、24.x 缺少必需的 OpenSSL 符号，会在原生加载前拒绝。缺少目标文件或系统运行库时，`createHttp3Client()` 保留具体加载原因；`isHttp3Supported()` 返回 `false`。
 
-下表列出当前 CI 构建目标。已发布的 `v0.1.0` 离线包不含 Windows ARM64 原生扩展。
+Windows ARM64 从 `v0.2.0` 开始支持。
 
 | 系统 | 架构 |
 | --- | --- |
