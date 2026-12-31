@@ -19,7 +19,8 @@ export const configureTransfer = (
   let paused = 0
   let disposed = false
   const stopped = () => disposed || signal.aborted
-  let pending: Promise<void> | undefined
+  let pending = false
+  let drained: PromiseWithResolvers<void> | undefined
   const chunks: Buffer[] = []
   const resume = (direction: number) => {
     if (stopped() || !attached() || !(paused & direction)) return
@@ -28,8 +29,9 @@ export const configureTransfer = (
   }
 
   const consumed = () => {
-    pending = undefined
-    resume(PAUSE_RECV)
+    pending = false
+    if (drained) drained.resolve()
+    else resume(PAUSE_RECV)
   }
 
   check(
@@ -47,14 +49,17 @@ export const configureTransfer = (
         paused |= PAUSE_RECV
         return PAUSE_CALLBACK
       } else {
-        pending = ready
-          .then(() => {
-            if (stopped()) return
+        pending = true
+        queueMicrotask(() => {
+          if (stopped()) return
+          try {
             const result = onData.call(options, data)
-            if (result) return Promise.resolve(result).then(consumed)
-            consumed()
-          })
-          .catch(fail)
+            if (result) void Promise.resolve(result).then(consumed).catch(fail)
+            else consumed()
+          } catch (error) {
+            fail(error)
+          }
+        })
       }
       return data.length
     }),
@@ -64,6 +69,7 @@ export const configureTransfer = (
   let iterator: AsyncIterator<Uint8Array> | undefined
   let current: Uint8Array | undefined
   if (body !== undefined) {
+    let offset = 0
     check(easy.setOpt('UPLOAD', true))
     if (body instanceof Uint8Array) {
       current = body
@@ -95,6 +101,7 @@ export const configureTransfer = (
                 if (!(value instanceof Uint8Array)) throw new TypeError('Expected a binary upload chunk')
                 if (value.length > 0) {
                   current = value
+                  offset = 0
                   break
                 }
               }
@@ -104,17 +111,18 @@ export const configureTransfer = (
           return PAUSE_CALLBACK
         }
         if (!current) return 0
-        const length = Math.min(target.length, current.length)
-        target.set(length === current.length ? current : current.subarray(0, length))
-        current = length === current.length ? undefined : current.subarray(length)
+        const length = Math.min(target.length, current.length - offset)
+        target.set(length === current.length ? current : current.subarray(offset, offset + length))
+        offset += length
+        if (offset === current.length) current = undefined
         return length
       }),
     )
   }
 
   return {
-    get pending() {
-      return pending
+    drain: () => {
+      if (pending) return (drained ??= Promise.withResolvers<void>()).promise
     },
     result: (): Buffer => {
       const [only] = chunks
@@ -124,7 +132,7 @@ export const configureTransfer = (
       disposed = true
       chunks.length = 0
       current = undefined
-      pending = undefined
+      drained = undefined
       // 流的异步迭代器会把 return 排在挂起的 next 后，必须主动中断读取。
       if (reader) {
         void reader.cancel(signal.reason).catch(() => {})

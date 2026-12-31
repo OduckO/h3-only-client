@@ -90,7 +90,8 @@ export const createHttp3Client = ({
       check(version.code)
       check(status.code)
       if (version.data !== HTTP3) throw new Error('Expected HTTP/3')
-      if (io.pending) await Promise.race([interrupted, io.pending])
+      const pending = io.drain()
+      if (pending) await Promise.race([interrupted, pending])
       signal.throwIfAborted()
       const body = io.result()
       // 同步 onData 可能阻塞事件循环，定时器还没机会触发。

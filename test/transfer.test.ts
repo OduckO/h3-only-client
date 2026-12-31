@@ -8,8 +8,9 @@ import { download } from './loopback.ts'
 test('二进制传输和背压', { timeout: 20_000 }, async t => {
   const { client, open, meta } = await setup(t)
 
+  const block = Buffer.alloc(128 * 1024 + 2, Buffer.from([1, 2, 3])).subarray(1)
   await t.test('二进制上传逐字节抵达，保留状态码和多值响应头', async () => {
-    for (const body of [Uint8Array.of(0, 255, 13, 10, 128), new Uint8Array()]) {
+    for (const body of [Uint8Array.of(0, 255, 13, 10, 128), new Uint8Array(), block]) {
       const response = await client.request(open('/echo', { body }))
       assert.equal(response.status, 201)
       assert.equal(response.httpVersion, '3')
@@ -49,7 +50,6 @@ test('二进制传输和背压', { timeout: 20_000 }, async t => {
   })
 
   await t.test('异步上传不把空块当 EOF，也不并行拉取', async () => {
-    const block = Buffer.alloc(65_537, 253)
     const parts = [Buffer.alloc(0), block, Buffer.alloc(0), Buffer.from([0, 32])]
     const body = {
       [Symbol.asyncIterator]: (): AsyncIterator<Buffer> => {
@@ -122,6 +122,16 @@ test('二进制传输和背压', { timeout: 20_000 }, async t => {
     }
     await assert.rejects(client.request(open('/echo', { body })), error => error === undefined)
     assert.equal((await meta()).alpn, 'h3')
+  })
+
+  await t.test('请求等最后一块异步消费完成才返回', async () => {
+    let consumed = false
+    const onData = async () => {
+      await delay(10)
+      consumed = true
+    }
+    await client.request(open('/tiny', { onData }))
+    assert.ok(consumed)
   })
 
   await t.test('末块消费者失败时保留原因，不影响后续请求', async () => {
