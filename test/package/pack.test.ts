@@ -1,22 +1,25 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join, relative, resolve } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { nativeTarget, targets } from '#internal/runtime'
 import { checkPack } from '../../scripts/check-pack.ts'
 import { startLoopback } from '../loopback.ts'
+import { startRegistry } from './registry.ts'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
+const cli = process.env.npm_execpath
+assert.ok(cli, '请用 pnpm run test:pack 启动')
+const pnpm = basename(cli).startsWith('pnpm')
+
 test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTTP/3', async t => {
-  const cli = process.env.npm_execpath
-  assert.ok(cli, '请用 pnpm run test:pack 启动')
   const temp = await mkdtemp(join(root, '.test-pack-'))
   t.after(() => rm(temp, { recursive: true, force: true }))
-  const pnpm = basename(cli).startsWith('pnpm')
   const supplied = process.env.H3_PACKAGE_TARBALL
   let tarball: string
   if (supplied) {
@@ -38,14 +41,8 @@ test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTT
       assert.ok(path.startsWith('package/'), path)
       return path.slice('package/'.length)
     })
-  const binaries = [
-    'darwin-arm64',
-    'darwin-x64',
-    'linux-arm64-glibc',
-    'linux-x64-glibc',
-    'linux-x64-musl',
-    'win32-x64',
-  ].map(target => `prebuilds/${target}.node`)
+  assert.equal(targets.length, 6)
+  const binaries = targets.map(target => `prebuilds/${target}.node`)
   for (const path of paths) {
     if (!binaries.includes(path))
       assert.match(
@@ -65,16 +62,44 @@ test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTT
   }
   t.diagnostic(`${tarball}: ${(await stat(tarball)).size} bytes, ${paths.length} files`)
 
+  await consume(t, temp, tarball)
+})
+
+test('通过本机 registry 按名称安装，只下载主包和当前平台包', async t => {
+  const temp = await mkdtemp(join(root, '.test-registry-'))
+  t.after(() => rm(temp, { recursive: true, force: true }))
+  const supplied = process.env.H3_NPM_DIR
+  const dir = supplied ? resolve(root, supplied) : join(temp, 'npm')
+  if (!supplied)
+    await run(process.execPath, ['--experimental-strip-types', 'scripts/pack-platforms.ts', dir], {
+      cwd: root,
+    })
+  const registry = await startRegistry(dir)
+  t.after(registry.close)
+  await consume(t, temp, registry)
+})
+
+const consume = async (
+  t: TestContext,
+  temp: string,
+  source: string | Awaited<ReturnType<typeof startRegistry>>,
+) => {
+  const registry = typeof source === 'string' ? undefined : source
+  const spec = typeof source === 'string' ? source : source.spec
   const cwd = join(temp, 'consumer')
   await mkdir(cwd)
   assert.deepEqual(await readdir(cwd), [])
   await writeFile(join(cwd, 'package.json'), JSON.stringify({ private: true, type: 'module' }))
+  const cache = join(temp, 'cache')
+  const store = join(temp, 'store')
   const args = pnpm
-    ? ['add', tarball, '--store-dir', join(temp, 'store'), '--reporter=append-only']
-    : ['install', tarball, '--cache', join(temp, 'cache'), '--no-audit', '--no-fund']
-  await run(process.execPath, [cli, ...args, '--offline', '--ignore-scripts'], { cwd })
+    ? ['add', spec, '--store-dir', store, `--config.cache-dir=${cache}`, '--reporter=append-only']
+    : ['install', spec, '--cache', cache, '--no-audit', '--no-fund']
+  const mode = registry ? `--registry=${registry.url}/` : '--offline'
+  await run(process.execPath, [cli, ...args, mode, '--ignore-scripts'], { cwd })
   const installed = await realpath(join(cwd, 'node_modules', 'h3-only-client'))
-  await checkPack(installed)
+  if (registry) t.diagnostic(`${pnpm ? 'pnpm' : 'npm'} GET ${registry.check()}`)
+  else await checkPack(installed)
   const entry = 'consumer.ts'
   await copyFile(new URL(entry, import.meta.url), join(cwd, entry))
   const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
@@ -106,4 +131,16 @@ test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTT
     cwd,
   })
   t.diagnostic(result.stdout.trim())
-})
+  if (!registry) return
+  const modules = join(cwd, 'node_modules')
+  const files = await readdir(modules, { recursive: true })
+  const binaries = new Set<string>()
+  for (const file of files) if (file.endsWith('.node')) binaries.add(await realpath(join(modules, file)))
+  const [binary] = binaries
+  assert.ok(binary && binaries.size === 1, [...binaries].join(', '))
+  const platform = resolve(binary, '../..')
+  await checkPack(platform, [nativeTarget()])
+  await rename(platform, join(temp, 'omitted'))
+  await copyFile(new URL('missing.ts', import.meta.url), join(cwd, 'missing.ts'))
+  await run(process.execPath, ['--experimental-strip-types', 'missing.ts', nativeTarget()], { cwd })
+}

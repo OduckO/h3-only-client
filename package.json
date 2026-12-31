@@ -7,11 +7,12 @@
   "packageManager": "pnpm@11.29.1",
   "engines": { "node": "^22.20.0 || ^24.5.0 || ^26.0.0" },
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "imports": { "#internal/*": "./dist/*.js" },
+  "imports": { "#internal/*": "./dist/*.js", "#prebuild/*": "./prebuilds/*.node" },
   "types": "./dist/index.d.ts",
   "files": ["dist", "docs/protocol.md", "prebuilds/*.node", "licenses", "THIRD_PARTY_NOTICES.md"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "pack:platforms": "tsc -p tsconfig.json && node --experimental-strip-types scripts/pack-platforms.ts",
     "prepack": "tsc -p tsconfig.json && node --experimental-strip-types scripts/check-pack.ts",
     "test": "pnpm run build && tsc -p tsconfig.test.json && node --experimental-strip-types --test \"test/*.test.ts\"",
     "test:pack": "npm run test:consumer && pnpm run test:consumer",

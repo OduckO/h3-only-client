@@ -9,14 +9,16 @@ Node.js 的纯 ESM HTTP/3 客户端，附 TypeScript 声明。适合必须使用
 
 ## 安装
 
-完整归档包含六个平台的原生扩展，使用支持的 Node.js 和包管理器安装。项目无生产依赖，没有 `preinstall`、`install` 或 `postinstall`：不会二次访问 GitHub，不会尝试本地编译，也不需要 `allowBuilds`。
+**按平台安装**：发布到 npm 后，运行 `npm install h3-only-client` 或 `pnpm add h3-only-client`。主包通过 `optionalDependencies` 引用同版本的平台包，按系统、CPU 和 Linux libc 选择。不要禁用可选依赖。旧版包管理器可能同时下载两种 libc 的包。
+
+**离线安装**：使用 CI 的 `package` 制品中的完整 `.tgz`。它包含六个平台的原生扩展，空缓存也能安装。`npm-packages` 制品里的同名主包不能单独离线使用。
 
 ```sh
 npm install ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
 pnpm add ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
 ```
 
-首次取得归档仍可能需要联网；拿到完整 `.tgz` 后可用空缓存离线安装。无需安装系统 curl、C++ 工具链、Python、Rust 或 node-gyp。生成方式见[开发与验收](#开发与验收)。
+两种方式都不运行安装脚本，不从 GitHub 二次下载，也不回退到本地编译。无需系统 curl、C++ 工具链、Python、Rust 或 node-gyp。生成方式见[开发与验收](#开发与验收)。
 
 **运行时**：Node.js `^22.20.0`、`^24.5.0` 或 `^26.0.0`，使用带 OpenSSL 3.5 或更新 3.x 的官方发行版。同一平台使用一份 Node-API 扩展，不按 Node ABI 下载。较早的 22.x、24.x 缺少必需的 OpenSSL 符号，会在原生加载前拒绝。缺少目标文件或系统运行库时，`createHttp3Client()` 保留具体加载原因；`isHttp3Supported()` 返回 `false`。
 
@@ -127,7 +129,7 @@ HTTP 4xx/5xx 仍返回响应。原生传输错误可通过 `Http3Error.code` 识
 源码仓库使用 **pnpm 11.29.1**。CI 在 push、PR、手动触发和每天 UTC 03:00 检查上游正式版；每次只解析一次标签提交，六个平台使用同一源码快照。libcurl 采用上游指定的版本，最低为 8.24.0，以包含 [HTTP/3 上传结束修复](https://github.com/curl/curl/pull/24061)。
 分支推送和 PR 按平台复用原生件及配套许可。只有上游源码和依赖版本、构建脚本、目标平台和构建镜像均匹配时才跳过编译。定时运行、手动运行和标签推送始终重新编译。
 
-每次都跑原生回环测试，重新打包一个 `.tgz`，再由六个平台分别用 Node 22.20、24.5、26 验收同一归档。macOS 每种架构在同一台机器上依次切换三个版本。CI 不会自动提交、发布 npm 或创建 Release。
+每次都跑原生回环测试，再由六个平台分别用 Node 22.20、24.5、26 验收同一批完整包和分包。macOS 每种架构在同一台机器上依次切换三个版本。CI 不会自动提交、发布 npm 或创建 Release。
 
 本地开发先取同次 CI 的全部 `native-*` 制品，解压到仓库根目录，保留 `prebuilds/` 和 `licenses/` 布局。源码构建需要的编译工具仅属于开发/CI，不属于安装者的要求。
 
@@ -137,9 +139,10 @@ pnpm run format:check
 pnpm run lint
 pnpm test
 pnpm run test:pack
-npm pack
+npm pack                # 完整离线包
+npm run pack:platforms  # 主包和六个平台包，输出到 .cache/npm
 ```
 
-`pnpm test` 检查类型并运行本机 QUIC/UDP、TLS、HTTP/3 回环，覆盖并发、取消、上传、背压和资源释放。`pnpm run test:pack` 分别用 npm/pnpm 打包，在各自空目录、空缓存、`--offline --ignore-scripts` 安装，确认 ESM 和声明来自安装产物，再验证域名、纯 IP 和二进制回显。维护端只有取源码、获取开发依赖和 CI 构建需要联网；HTTP/3 测试不访问公网。
+`pnpm test` 检查类型并运行本机 QUIC/UDP、TLS、HTTP/3 回环，覆盖并发、取消、上传、背压和资源释放。`pnpm run test:pack` 用 npm 和 pnpm 分别从空目录、空缓存安装，禁用安装脚本。完整包用 `--offline`，分包通过本机临时 registry 按名称安装并核对下载清单。两种方式都检查 ESM 和声明的来源，再验证域名、纯 IP 和二进制回显。HTTP/3 测试不访问公网。
 
 协议边界见 [docs/protocol.md](docs/protocol.md)，二进制再分发说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -86,12 +86,25 @@ jobs:
           npm install --prefix .cache/corepack --ignore-scripts --no-audit --no-fund corepack@0.34.5
           printf '%s\n' "$PWD/.cache/corepack/node_modules/.bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm test && pnpm run test:pack
+      - run: pnpm test
+      - run: npm run pack:platforms
+      - run: pnpm run test:pack
+        env:
+          H3_NPM_DIR: .cache/npm
       - run: mkdir -p .cache/pack && npm pack --pack-destination .cache/pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
+        with:
+          name: npm-packages
+          path: .cache/npm/*.tgz
+          compression-level: 0
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
         with:
           name: package
           path: .cache/pack/*.tgz
+          compression-level: 0
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14

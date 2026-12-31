@@ -83,7 +83,7 @@ const load = (): NonNullable<typeof result> => {
     globals.__libcurlCurlEasyError = Http3Error
     globals.__libcurlTls = tls
     try {
-      dlopen(module, fileURLToPath(new URL(`../prebuilds/${target}.node`, import.meta.url)))
+      dlopen(module, fileURLToPath(import.meta.resolve(`#prebuild/${target}`)))
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause)
       throw new Error(`HTTP/3 prebuilt unavailable for ${target} on Node ${process.version}: ${detail}`, {

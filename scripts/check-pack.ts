@@ -4,16 +4,16 @@ import { join } from 'node:path'
 import { targets } from '#internal/runtime'
 import type { SourceRelease } from './source.ts'
 
-export const checkPack = async (root: string): Promise<void> => {
+export const checkPack = async (root: string, platforms = targets): Promise<void> => {
   const files = await readdir(join(root, 'prebuilds'))
-  const expected = targets.map(target => `${target}.node`)
+  const expected = platforms.map(target => `${target}.node`)
   assert.deepEqual(
     files.filter(file => file.endsWith('.node')).sort(),
     expected.toSorted(),
     '预构建目标不匹配',
   )
   let commonSource: SourceRelease | undefined
-  for (const target of targets) {
+  for (const target of platforms) {
     const folder = join(root, 'licenses', target)
     const source: SourceRelease = JSON.parse(await readFile(join(folder, 'source.json'), 'utf8'))
     commonSource ??= source

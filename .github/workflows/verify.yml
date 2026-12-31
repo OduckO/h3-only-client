@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 20
     env:
       H3_PACKAGE_TARBALL: .cache/package.tgz
+      H3_NPM_DIR: .cache/npm
     defaults:
       run:
         shell: bash
@@ -27,6 +28,10 @@ jobs:
         with:
           name: package
           path: .cache/pack
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (Node 24 LTS)
+        with:
+          name: npm-packages
+          path: .cache/npm
       - id: archive
         name: Use the packaged binaries for the loopback suite
         run: |
@@ -54,7 +59,7 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
         run: |
-          docker run --rm -e H3_PACKAGE_TARBALL -v "$PWD:/work" -w /work "node:$IMAGE" sh -ec '
+          docker run --rm -e H3_PACKAGE_TARBALL -e H3_NPM_DIR -v "$PWD:/work" -w /work "node:$IMAGE" sh -ec '
             if command -v apt-get >/dev/null; then
               apt-get update && apt-get install -y ca-certificates libstdc++6
             else
