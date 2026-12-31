@@ -1,0 +1,43 @@
+name: Upload CI artifact
+description: 必需制品上传失败时重试一次，不覆盖同名制品
+inputs:
+  name:
+    description: 制品名称
+    required: true
+  path:
+    description: 上传路径
+    required: true
+  retention-days:
+    description: 保留天数
+    default: '7'
+  include-hidden-files:
+    description: 包含隐藏路径
+    default: 'false'
+  compression-level:
+    description: ZIP 压缩级别
+    default: '6'
+runs:
+  using: composite
+  steps:
+    - id: upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
+      continue-on-error: true
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        compression-level: ${{ inputs.compression-level }}
+        if-no-files-found: error
+    - if: ${{ !cancelled() && steps.upload.outcome == 'failure' }}
+      shell: bash
+      run: sleep 5
+    - if: ${{ !cancelled() && steps.upload.outcome == 'failure' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        compression-level: ${{ inputs.compression-level }}
+        if-no-files-found: error

@@ -39,13 +39,11 @@ jobs:
           pnpm exec tsc -p tsconfig.test.json
       - id: source
         run: node --experimental-strip-types scripts/upstream.ts
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
+      - uses: ./.github/actions/upload
         with:
           name: source
           path: .cache/source.json
           include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
 
   native:
     needs: source
@@ -92,21 +90,19 @@ jobs:
         env:
           H3_NPM_DIR: .cache/npm
       - run: mkdir -p .cache/pack && npm pack --pack-destination .cache/pack
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
+      - uses: ./.github/actions/upload
         with:
           name: npm-packages
           path: .cache/npm/*.tgz
           compression-level: 0
           include-hidden-files: true
-          if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24 LTS)
+      - uses: ./.github/actions/upload
         with:
           name: package
           path: .cache/pack/*.tgz
           compression-level: 0
           include-hidden-files: true
-          if-no-files-found: error
           retention-days: 14
 
   verify:

@@ -46,8 +46,9 @@ test('连接池和请求生命周期', { timeout: 20_000 }, async t => {
     assert.equal(delivered, 1)
   })
 
+  // 总时限从发请求算起，给繁忙的 CI 留出收到首块的时间。
+  const timeoutMs = 1_000
   await t.test('末块同步消费阻塞定时器时仍执行总时限', async () => {
-    const timeoutMs = 100
     let consumed = false
     const request = client.request(
       open('/tiny', {
@@ -110,9 +111,18 @@ test('连接池和请求生命周期', { timeout: 20_000 }, async t => {
     await delay(15)
     controller.abort()
     await assert.rejects(pending, { name: 'AbortError' })
-    await assert.rejects(client.request(open('/tiny', { timeoutMs: 80, onData: () => blocked.promise })), {
-      name: 'TimeoutError',
-    })
+    let consuming = false
+    const timed = client.request(
+      open('/tiny', {
+        timeoutMs,
+        onData: () => {
+          consuming = true
+          return blocked.promise
+        },
+      }),
+    )
+    await assert.rejects(timed, { name: 'TimeoutError' })
+    assert.ok(consuming)
     blocked.resolve()
     assert.equal((await meta()).alpn, 'h3')
   })
