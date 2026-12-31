@@ -1,10 +1,16 @@
 import { addAbortListener } from 'node:events'
 import * as tls from 'node:tls'
 import { check, HTTP3, native } from '#internal/native'
-import { configureRequest } from '#internal/request'
+import { configureRequest, resolveURL } from '#internal/request'
 import { ResponseHeaders } from '#internal/response'
 import { configureTransfer } from '#internal/transfer'
-import type { ClientOptions, Http3Client, Http3Request, Http3Response } from '#internal/types'
+import type {
+  ClientOptions,
+  Http3Client,
+  Http3Request,
+  Http3RequestOptions,
+  Http3Response,
+} from '#internal/types'
 
 let defaultCa: Buffer | undefined
 
@@ -15,12 +21,14 @@ const positiveInt32 = (value: number, option: string): number => {
 }
 
 export const createHttp3Client = ({
+  baseURL,
   maxConnections = 4,
   timeoutMs = 30_000,
   ca,
 }: ClientOptions = {}): Http3Client => {
   positiveInt32(maxConnections, 'maxConnections')
   positiveInt32(timeoutMs, 'timeoutMs')
+  const base = baseURL === undefined ? undefined : resolveURL(baseURL).href
   const { Easy, Multi } = native()
   const trust = ca ?? (defaultCa ??= Buffer.from(tls.getCACertificates('default').join('\n')))
   const pool = new Multi()
@@ -32,7 +40,12 @@ export const createHttp3Client = ({
   const shutdown = new AbortController()
   let active = 0
 
-  const request = async (options: Http3Request): Promise<Http3Response> => {
+  const request = async (
+    input: Http3Request | string | URL,
+    init?: Http3RequestOptions,
+  ): Promise<Http3Response> => {
+    const shorthand = typeof input === 'string' || input instanceof URL
+    const options = shorthand ? (init ?? {}) : input
     const signal = options.signal ? AbortSignal.any([shutdown.signal, options.signal]) : shutdown.signal
     signal.throwIfAborted()
     const timeout =
@@ -50,7 +63,8 @@ export const createHttp3Client = ({
     const timedOut = () => new DOMException(`HTTP/3 request timed out after ${timeout} ms`, 'TimeoutError')
     const timer = setTimeout(() => fail(timedOut()), timeout)
     try {
-      configureRequest(easy, options, trust)
+      const url = resolveURL(shorthand ? input : input.url, base)
+      configureRequest(easy, url, options, trust)
       const response = new ResponseHeaders()
       check(
         easy.setOpt('HEADERFUNCTION', data => {
@@ -76,7 +90,9 @@ export const createHttp3Client = ({
       check(version.code)
       check(status.code)
       if (version.data !== HTTP3) throw new Error('Expected HTTP/3')
-      const body = await Promise.race([interrupted, io.result()])
+      if (io.pending) await Promise.race([interrupted, io.pending])
+      signal.throwIfAborted()
+      const body = io.result()
       // 同步 onData 可能阻塞事件循环，定时器还没机会触发。
       if (performance.now() >= deadline) throw timedOut()
       return { status: status.data, headers: response.headers, body, httpVersion: '3' }
@@ -94,5 +110,5 @@ export const createHttp3Client = ({
     if (active === 0) pool.close()
   }
 
-  return { request, close }
+  return { request, close, [Symbol.dispose]: close }
 }

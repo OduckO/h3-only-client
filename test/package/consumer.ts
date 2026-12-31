@@ -7,14 +7,14 @@ const installed = new URL('./node_modules/h3-only-client/dist/index.js', import.
 assert.equal(fileURLToPath(import.meta.resolve('h3-only-client')), await realpath(installed))
 assert.ok(isHttp3Supported())
 const ca = await readFile(new URL('./ca.pem', import.meta.url))
-const client = createHttp3Client({ ca, timeoutMs: 5_000 })
+const client = createHttp3Client({ ca, baseURL: 'https://h3.test/', timeoutMs: 5_000 })
 const connectTo = { address: '127.0.0.1', port: Number(process.argv[2]) }
 try {
-  const info = await client.request({ url: 'https://h3.test/meta', connectTo })
+  const info = await client.request('/meta', { connectTo })
   const { alpn, sni, authority } = JSON.parse(info.body.toString())
   assert.deepEqual([alpn, sni, authority], ['h3', 'h3.test', 'h3.test'])
   const host = `127.0.0.1:${connectTo.port}`
-  const direct = await client.request({ url: `https://${host}/meta` })
+  const direct = await client.request(`https://${host}/meta`)
   assert.equal(direct.httpVersion, '3')
   assert.equal(JSON.parse(direct.body.toString()).authority, host)
   const body = Buffer.from([0, 1, 13, 128, 255])

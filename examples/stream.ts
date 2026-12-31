@@ -8,8 +8,7 @@ const client = createHttp3Client()
 const signal = AbortSignal.timeout(30_000)
 const body = createReadStream(file, { signal })
 try {
-  const response = await client.request({
-    url,
+  const response = await client.request(url, {
     method: 'PUT',
     signal,
     body,

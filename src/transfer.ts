@@ -1,17 +1,18 @@
 import { Readable } from 'node:stream'
 import { ReadableStream, ReadableStreamDefaultReader } from 'node:stream/web'
 import { check, PAUSE_CALLBACK, PAUSE_RECV, PAUSE_SEND, type Easy } from '#internal/native'
-import type { Http3Request } from '#internal/types'
+import type { Http3RequestOptions } from '#internal/types'
 
-type Transfer = Pick<Http3Request, 'body' | 'onData' | 'maxBufferedBytes'>
+const ready = Promise.resolve()
 
 export const configureTransfer = (
   easy: Easy,
-  { body, onData, maxBufferedBytes = 16 * 1024 * 1024 }: Transfer,
+  options: Http3RequestOptions,
   fail: (error: unknown) => void,
   signal: AbortSignal,
   attached: () => boolean,
 ) => {
+  const { body, onData, maxBufferedBytes = 16 * 1024 * 1024 } = options
   if (!Number.isSafeInteger(maxBufferedBytes) || maxBufferedBytes < 0)
     throw new RangeError('Invalid maxBufferedBytes')
   let buffered = 0
@@ -24,6 +25,11 @@ export const configureTransfer = (
     if (stopped() || !attached() || !(paused & direction)) return
     paused &= ~direction
     check(easy.pause(paused))
+  }
+
+  const consumed = () => {
+    pending = undefined
+    resume(PAUSE_RECV)
   }
 
   check(
@@ -41,13 +47,12 @@ export const configureTransfer = (
         paused |= PAUSE_RECV
         return PAUSE_CALLBACK
       } else {
-        pending = Promise.resolve()
+        pending = ready
           .then(() => {
-            if (!stopped()) return onData(data)
-          })
-          .then(() => {
-            pending = undefined
-            resume(PAUSE_RECV)
+            if (stopped()) return
+            const result = onData.call(options, data)
+            if (result) return Promise.resolve(result).then(consumed)
+            consumed()
           })
           .catch(fail)
       }
@@ -74,7 +79,7 @@ export const configureTransfer = (
         if (!current && source) {
           paused |= PAUSE_SEND
           // 不从原生回调执行应用代码或重入 curl。
-          void Promise.resolve()
+          void ready
             .then(async () => {
               while (!stopped()) {
                 const { done, value } = await (source instanceof ReadableStreamDefaultReader
@@ -100,7 +105,7 @@ export const configureTransfer = (
         }
         if (!current) return 0
         const length = Math.min(target.length, current.length)
-        target.set(current.subarray(0, length))
+        target.set(length === current.length ? current : current.subarray(0, length))
         current = length === current.length ? undefined : current.subarray(length)
         return length
       }),
@@ -108,8 +113,10 @@ export const configureTransfer = (
   }
 
   return {
-    result: async (): Promise<Buffer> => {
-      await pending
+    get pending() {
+      return pending
+    },
+    result: (): Buffer => {
       const [only] = chunks
       return only && chunks.length === 1 ? only : Buffer.concat(chunks, buffered)
     },
@@ -128,10 +135,7 @@ export const configureTransfer = (
       const source = iterator
       iterator = undefined
       // 迭代器清理不能阻塞取消或覆盖首个错误。
-      if (source)
-        void Promise.resolve()
-          .then(() => source.return?.())
-          .catch(() => {})
+      if (source) void ready.then(() => source.return?.()).catch(() => {})
     },
   }
 }

@@ -71,6 +71,21 @@ test('二进制传输和背压', { timeout: 20_000 }, async t => {
     assert.deepEqual(response.body, Buffer.concat([block, Buffer.from([0, 32])]))
   })
 
+  await t.test('同步消费完整响应，不缓冲且不重复交付', async () => {
+    let offset = 0
+    const result = await client.request(
+      open('/stream', {
+        maxBufferedBytes: 0,
+        onData: chunk => {
+          assert.deepEqual(chunk, download.subarray(offset, offset + chunk.length))
+          offset += chunk.length
+        },
+      }),
+    )
+    assert.equal(offset, download.length)
+    assert.equal(result.body.length, 0)
+  })
+
   await t.test('异步消费者提供背压且不重复接收暂停块', async () => {
     const entered = Promise.withResolvers<Buffer>()
     const unblock = Promise.withResolvers<void>()

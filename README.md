@@ -44,14 +44,14 @@ if (!isHttp3Supported()) throw new Error('请检查 Node.js 版本、平台和�
 
 const client = createHttp3Client({ maxConnections: 4, timeoutMs: 30_000 })
 try {
-  const { status, headers, body, httpVersion } = await client.request({ url })
+  const { status, headers, body, httpVersion } = await client.request(url)
   console.log(`HTTP/${httpVersion} ${status}`, headers.get('content-type'), body.length)
 } finally {
   client.close()
 }
 ```
 
-在服务中复用同一个 `client`，停机时再调用 `close()`。它会取消所有在途请求并释放连接池；重复调用安全，关闭后不能发起新请求。
+在服务中复用同一个 `client`，停机时调用 `close()`。它会取消在途请求并释放连接池，可重复调用。支持 `using` 的环境也可以写 `using client = createHttp3Client()`，离开作用域时自动关闭。
 
 ### 直接访问 IP，还是指定域名的连接地址？
 
@@ -59,11 +59,10 @@ try {
 
 ```ts
 // 证书的 subjectAltName 包含 IP 地址 127.0.0.1，不需要域名或 connectTo。
-await client.request({ url: 'https://127.0.0.1:8443/meta' })
+await client.request('https://127.0.0.1:8443/meta')
 
 // 证书只签给 h3.test：直接连接指定 IP，仍用 h3.test 发送 SNI、校验证书和设置 :authority。
-await client.request({
-  url: 'https://h3.test/meta',
+await client.request('https://h3.test/meta', {
   connectTo: { address: '127.0.0.1', port: 8443 },
 })
 ```
@@ -84,8 +83,7 @@ const client = createHttp3Client()
 const signal = AbortSignal.timeout(30_000)
 const body = createReadStream(file, { signal })
 try {
-  const response = await client.request({
-    url,
+  const response = await client.request(url, {
     method: 'PUT',
     body,
     signal,
@@ -106,7 +104,9 @@ try {
 
 始终验证证书和主机名。默认使用 `tls.getCACertificates('default')` 返回的 Node 信任根。`ca` 接受 PEM 字符串或 `Buffer`，会替换默认信任根。
 
-`client.request(options: Http3Request)` 返回 `Promise<Http3Response>`：
+请求同一站点时，可以用 `createHttp3Client({ baseURL: 'https://h3.test/api/' })`。`client.request('items')` 请求 `/api/items`，`client.request('/items')` 从站点根路径开始。按标准 `URL` 规则解析，绝对地址或 `//其他主机/` 可切换站点，基址不限制目标域名。
+
+`client.request(url, options?: Http3RequestOptions)` 和 `client.request({ url, ...options })` 都返回 `Promise<Http3Response>`：
 
 | 请求参数 | 行为 |
 | --- | --- |

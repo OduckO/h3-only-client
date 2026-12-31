@@ -1,4 +1,6 @@
 export interface ClientOptions {
+  /** 相对地址按标准 URL 规则解析；绝对地址可覆盖基址。 */
+  readonly baseURL?: string | URL
   /** 整个连接池的连接上限，默认 4，不限制单条连接的流数。 */
   readonly maxConnections?: number
   /** 请求总时限，默认 30 秒，包括等待应用消费最后一块响应的时间。 */
@@ -7,8 +9,11 @@ export interface ClientOptions {
   readonly ca?: Buffer | string
 }
 
-export interface Http3Request {
+export interface Http3Request extends Http3RequestOptions {
   readonly url: string | URL
+}
+
+export interface Http3RequestOptions {
   /** 无请求体时默认 GET，有请求体时默认 POST。 */
   readonly method?: string
   readonly headers?: Readonly<Record<string, string>>
@@ -31,7 +36,8 @@ export interface Http3Response {
   readonly httpVersion: '3'
 }
 
-export interface Http3Client {
+export interface Http3Client extends Disposable {
+  request(url: string | URL, options?: Http3RequestOptions): Promise<Http3Response>
   request(options: Http3Request): Promise<Http3Response>
   /** 取消在途请求并释放连接池，可重复调用。 */
   close(): void
