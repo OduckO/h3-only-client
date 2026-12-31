@@ -6,6 +6,7 @@ export const targets = [
   'linux-arm64-glibc',
   'linux-x64-glibc',
   'linux-x64-musl',
+  'win32-arm64',
   'win32-x64',
 ]
 

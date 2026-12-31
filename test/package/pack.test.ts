@@ -41,7 +41,7 @@ test('从压缩包在空目录安装预构建，验证 ESM、声明和真实 HTT
       assert.ok(path.startsWith('package/'), path)
       return path.slice('package/'.length)
     })
-  assert.equal(targets.length, 6)
+  assert.equal(targets.length, 7)
   const binaries = targets.map(target => `prebuilds/${target}.node`)
   for (const path of paths) {
     if (!binaries.includes(path))

@@ -52,6 +52,7 @@ jobs:
       matrix:
         include:
           - { runner: windows-2025, target: win32-x64, image: '' }
+          - { runner: windows-11-arm, target: win32-arm64, image: '' }
           - { runner: macos-15, target: darwin-arm64, image: '' }
           - { runner: macos-26-intel, target: darwin-x64, image: '' }
           - { runner: ubuntu-24.04, target: linux-x64-glibc, image: 22.20.0-bookworm }
@@ -113,6 +114,7 @@ jobs:
         node: ['22.20.0', '24.5.0', '26']
         platform:
           - { runner: windows-2025, suffix: '' }
+          - { runner: windows-11-arm, suffix: '' }
           - { runner: ubuntu-24.04, suffix: bookworm-slim }
           - { runner: ubuntu-24.04-arm, suffix: bookworm-slim }
           - { runner: ubuntu-24.04, suffix: alpine3.22 }

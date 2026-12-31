@@ -51,7 +51,7 @@ if (windows) {
   template.dependencies = [
     { name: 'curl', 'version>=': source.libcurl, 'default-features': false, features: ['http3', 'openssl'] },
   ]
-  // 六个平台使用同一组依赖版本，保留上游按 Node 选择 OpenSSL 的约束。
+  // 各平台使用同一组依赖版本，保留上游按 Node 选择 OpenSSL 的约束。
   assert.ok(Array.isArray(template.overrides), '上游 vcpkg overrides 配置已改变')
   template.overrides.push(
     { name: 'curl', version: source.libcurl },
@@ -82,7 +82,7 @@ run(process.execPath, [
 const binary = join(upstream, 'lib/binding/node_libcurl.node')
 assert.ok((await stat(binary)).size > 0, '源码构建没有生成原生扩展')
 if (windows) {
-  console.log('Windows imports:', checkWindowsImports(await readFile(binary)).join(', '))
+  console.log('Windows imports:', checkWindowsImports(await readFile(binary), target).join(', '))
 } else if (process.platform === 'darwin') {
   const result = spawnSync('otool', ['-L', binary], { encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)
@@ -112,7 +112,9 @@ if (windows) {
   assert.ok(folder, '未找到本次构建的 nghttp3 源码')
   await copyFile(join(sources, folder, 'lib/sfparse/COPYING'), join(notices, 'sfparse.COPYING'))
 }
-const dependencies = windows ? join(prefix, 'vcpkg', 'x64-windows-static/share') : join(prefix, 'deps')
+const dependencies = windows
+  ? join(prefix, 'vcpkg', `${process.arch}-windows-static/share`)
+  : join(prefix, 'deps')
 let copied = 0
 for (const entry of await readdir(dependencies, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile() || !/^(?:COPYING|LICENSE|NOTICE|copyright)(?:[._-].*)?$/i.test(entry.name)) continue

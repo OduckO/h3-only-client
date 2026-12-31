@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { targets } from '#internal/runtime'
 import { nativeVersions, releaseCommit, releaseVersion } from '../scripts/source.ts'
+
+test('Windows 预构建目标覆盖 x64 和 ARM64', () => {
+  assert.ok(targets.includes('win32-x64'))
+  assert.ok(targets.includes('win32-arm64'))
+})
 
 test('维护端只接受正式版本，不让版本文本进入 shell 或输出文件', () => {
   assert.equal(releaseVersion('5.2.0'), '5.2.0')

@@ -11,7 +11,7 @@ Node.js 的纯 ESM HTTP/3 客户端，附 TypeScript 声明。适合必须使用
 
 **按平台安装**：发布到 npm 后，运行 `npm install h3-only-client` 或 `pnpm add h3-only-client`。主包通过 `optionalDependencies` 引用同版本的平台包，按系统、CPU 和 Linux libc 选择。不要禁用可选依赖。旧版包管理器可能同时下载两种 libc 的包。
 
-**离线安装**：使用 CI 的 `package` 制品中的完整 `.tgz`。它包含六个平台的原生扩展，空缓存也能安装。`npm-packages` 制品里的同名主包不能单独离线使用。
+**离线安装**：使用 CI 的 `package` 制品中的完整 `.tgz`。它包含本次构建所有平台的原生扩展，空缓存也能安装。`npm-packages` 制品里的同名主包不能单独离线使用。
 
 ```sh
 npm install ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
@@ -22,16 +22,16 @@ pnpm add ./h3-only-client-0.1.0.tgz --offline --ignore-scripts
 
 **运行时**：Node.js `^22.20.0`、`^24.5.0` 或 `^26.0.0`，使用带 OpenSSL 3.5 或更新 3.x 的官方发行版。同一平台使用一份 Node-API 扩展，不按 Node ABI 下载。较早的 22.x、24.x 缺少必需的 OpenSSL 符号，会在原生加载前拒绝。缺少目标文件或系统运行库时，`createHttp3Client()` 保留具体加载原因；`isHttp3Supported()` 返回 `false`。
 
-下列为 CI 构建目标。
+下表列出当前 CI 构建目标。已发布的 `v0.1.0` 离线包不含 Windows ARM64 原生扩展。
 
 | 系统 | 架构 |
 | --- | --- |
-| Windows | x64 |
+| Windows | x64、arm64 |
 | macOS | Intel（x64）、Apple Silicon（arm64） |
 | Linux glibc | x64、arm64，使用 Debian 12 构建 |
 | Linux musl | x64，使用 Alpine 3.22 构建 |
 
-Windows x64 静态链接 C++ 运行库，CI 检查 DLL 导入表。**Debian 12** 的 x64 和 arm64 版本都可以自行安装上述新版 Node。CI 在 bookworm 上构建，在 bookworm-slim 中验证安装和运行。
+Windows 版静态链接 C++ 运行库，CI 检查 PE 架构和 DLL 导入表。Windows ARM64 上请用 arm64 版 Node.js；x64 版 Node.js 会选择 x64 扩展。**Debian 12** 的 x64 和 arm64 版本都可以自行安装上述新版 Node。CI 在 bookworm 上构建，在 bookworm-slim 中验证安装和运行。
 
 ## 发起请求
 
@@ -126,10 +126,10 @@ HTTP 4xx/5xx 仍返回响应。原生传输错误可通过 `Http3Error.code` 识
 
 ## 开发与验收
 
-源码仓库使用 **pnpm 11.29.1**。CI 在 push、PR、手动触发和每天 UTC 03:00 检查上游正式版；每次只解析一次标签提交，六个平台使用同一源码快照。libcurl 采用上游指定的版本，最低为 8.24.0，以包含 [HTTP/3 上传结束修复](https://github.com/curl/curl/pull/24061)。
+源码仓库使用 **pnpm 11.29.1**。CI 在 push、PR、手动触发和每天 UTC 03:00 检查上游正式版；每次只解析一次标签提交，各平台使用同一源码快照。libcurl 采用上游指定的版本，最低为 8.24.0，以包含 [HTTP/3 上传结束修复](https://github.com/curl/curl/pull/24061)。
 分支推送和 PR 按平台复用原生件及配套许可。只有上游源码和依赖版本、构建脚本、目标平台和构建镜像均匹配时才跳过编译。定时运行、手动运行和标签推送始终重新编译。
 
-每次都跑原生回环测试，再由六个平台分别用 Node 22.20、24.5、26 验收同一批完整包和分包。macOS 每种架构在同一台机器上依次切换三个版本。CI 不会自动提交、发布 npm 或创建 Release。
+每次都跑原生回环测试，再由各平台分别用 Node 22.20、24.5、26 验收同一批完整包和分包。macOS 每种架构在同一台机器上依次切换三个版本。CI 不会自动提交、发布 npm 或创建 Release。
 
 本地开发先取同次 CI 的全部 `native-*` 制品，解压到仓库根目录，保留 `prebuilds/` 和 `licenses/` 布局。源码构建需要的编译工具仅属于开发/CI，不属于安装者的要求。
 
@@ -140,7 +140,7 @@ pnpm run lint
 pnpm test
 pnpm run test:pack
 npm pack                # 完整离线包
-npm run pack:platforms  # 主包和六个平台包，输出到 .cache/npm
+npm run pack:platforms  # 主包和各平台包，输出到 .cache/npm
 ```
 
 `pnpm test` 检查类型并运行本机 QUIC/UDP、TLS、HTTP/3 回环，覆盖并发、取消、上传、背压和资源释放。`pnpm run test:pack` 用 npm 和 pnpm 分别从空目录、空缓存安装，禁用安装脚本。完整包用 `--offline`，分包通过本机临时 registry 按名称安装并核对下载清单。两种方式都检查 ESM 和声明的来源，再验证域名、纯 IP 和二进制回显。HTTP/3 测试不访问公网。

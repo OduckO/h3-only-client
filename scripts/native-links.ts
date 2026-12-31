@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 
-export const checkWindowsImports = (binary: Buffer): string[] => {
+const machines: Record<string, number> = { 'win32-x64': 0x8664, 'win32-arm64': 0xaa64 }
+
+export const checkWindowsImports = (binary: Buffer, target: string): string[] => {
   assert.equal(binary.toString('ascii', 0, 2), 'MZ', '需要 PE64 原生件')
   const nt = binary.readUInt32LE(0x3c)
   assert.equal(binary.readUInt32LE(nt), 0x4550, '无效 PE 签名')
+  assert.equal(binary.readUInt16LE(nt + 4), machines[target], `${target}: PE 架构不匹配`)
   const optional = nt + 24
   assert.equal(binary.readUInt16LE(optional), 0x20b, '需要 PE64 可选头')
   const start = optional + binary.readUInt16LE(nt + 20)

@@ -82,6 +82,7 @@ jobs:
         if: runner.os == 'Windows' && inputs.node != '26'
         with:
           node-version: ${{ inputs.node == '22.20.0' && '22.14.0' || '24.0.0' }}
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           package-manager-cache: false
       - if: runner.os == 'Windows' && inputs.node != '26'
         run: node --experimental-strip-types --test test/package/unsupported.ts

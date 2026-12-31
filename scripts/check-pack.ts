@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { targets } from '#internal/runtime'
+import { checkWindowsImports } from './native-links.ts'
 import type { SourceRelease } from './source.ts'
 
 export const checkPack = async (root: string, platforms = targets): Promise<void> => {
@@ -19,7 +20,8 @@ export const checkPack = async (root: string, platforms = targets): Promise<void
     commonSource ??= source
     assert.deepEqual(source, commonSource, `${target}: 原生源码配置不一致`)
     const required = ['node-libcurl/LICENSE', 'node-addon-api.LICENSE.md']
-    if (target === 'win32-x64') {
+    const windows = target.startsWith('win32-')
+    if (windows) {
       required.push('node-gyp.LICENSE', 'sfparse.COPYING')
       for (const name of ['curl', 'nghttp3', 'ngtcp2', 'openssl', 'zlib'])
         required.push(`dependencies/${name}/copyright`)
@@ -33,13 +35,12 @@ export const checkPack = async (root: string, platforms = targets): Promise<void
         `dependencies/nghttp3/source/${source.nghttp3}/lib/sfparse/COPYING`,
       )
     }
-    for (const path of [
-      join(root, 'prebuilds', `${target}.node`),
-      ...required.map(file => join(folder, file)),
-    ]) {
+    const binary = join(root, 'prebuilds', `${target}.node`)
+    for (const path of [binary, ...required.map(file => join(folder, file))]) {
       const info = await lstat(path)
       assert.ok(info.isFile() && info.size > 0, path)
     }
+    if (windows) checkWindowsImports(await readFile(binary), target)
   }
 }
 
